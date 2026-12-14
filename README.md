@@ -58,6 +58,7 @@ Assets/_Project/
   Scripts/Editor/    sahne/ayar hazırlama + Android build
   Resources/Taksi/   model kütüphaneleri (.bytes), shader'lar, doku
   Tests/EditMode/    NUnit testleri
+  Tests/PlayMode/    duman testi: oyunu açar, sürer, yolcu alıp bırakır, ekran görüntüsü çeker (CI → ci-ekran dalı)
 Tools/baker/         prosedürel model üreticisi (Python + numpy)
 ci/CoreTests/        Core'u Unity lisansı olmadan derleyen/test eden .NET projesi
 .claude/             Unity becerileri ve oyun stüdyosu ajanları (Claude için)

@@ -109,6 +109,8 @@ def main():
         print(f'{name}: {len(meshes)} meshes, {verts} verts, {n / 1024:.0f} KiB  ({time.time() - t0:.1f}s)')
         for m in meshes:
             print(f'   {m.name:24s} {m.vcount():6d} verts, {len(m.anchors)} anchors')
+    if C.DECAL_SKIPPED:
+        print(f'UYARI: gövdeye sığmayan {len(C.DECAL_SKIPPED)} çıkartma atlandı: {C.DECAL_SKIPPED[:12]}')
 
 
 if __name__ == '__main__':

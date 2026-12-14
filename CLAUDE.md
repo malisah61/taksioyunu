@@ -23,7 +23,9 @@ Mehmet Ali'nin Unity mobil taksi oyunu (Android). Durum: `docs/DURUM.md`, araşt
 ## Doğrulama (bulutta Unity editörü yok)
 1. `dotnet test ci/CoreTests/CoreTests.csproj` (CI'da otomatik).
 2. `python3 .claude/skills/unity-csharp-scripting/scripts/check_unity_project.py . --max-issues 0`
-3. Unity derlemesi + EditMode testleri + APK: GitHub Actions (`.github/workflows/ci.yml`), lisans secret'larıyla.
+3. Unity derlemesi + EditMode + PlayMode duman testi + APK: GitHub Actions (`.github/workflows/ci.yml`), lisans secret'larıyla.
+   Duman testinin ekran görüntüleri `ci-ekran` dalına itilir: `git fetch origin +refs/heads/ci-ekran:refs/remotes/origin/ci-ekran`.
+   Dal üzerinde denemek için: `gh workflow run ci.yml --ref <dal>`.
 4. Model görünümü: baker çıktısı Python yazılımsal render ile önizlenebilir (Tools/baker).
 
 ## Kalite kuralları

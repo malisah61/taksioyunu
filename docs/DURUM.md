@@ -18,9 +18,13 @@
 - Gece-gündüz, sokak lambası ışık havuzları, pencere ışıkları, far spot ışığı.
 - Mini harita (dönen, rota çizgili), büyük harita, HUD, ana menü, ayarlar (kalite, direksiyon tipi, ses, hassasiyet).
 - CI: Core testleri (lisanssız), proje kontrolü, Unity EditMode testleri, Android APK + "son-surum" Release.
+- **PlayMode duman testi** (CI'da gerçek Unity oynanışı): oyun açılır, taksi gaza basınca ~46 km/s'e çıkar,
+  kokpit ve arka bakış çalışır, yolcu biner, hedefe bırakılınca para artar (ör. 750 → 896 TL), gece modu,
+  garaj menüsü ve 5 ilin kurulumu (her biri < 1 sn) denenir; hata/istisna sayısı 0 olmalı.
+  Ekran görüntüleri her çalıştırmada `ci-ekran` dalına konur (telefondan da bakılabilir).
 
 ### Bilinen eksikler
-- Cihazda henüz denenmedi (ilk APK bu sürümle çıkıyor).
+- Gerçek telefonda henüz denenmedi (APK CI'da derleniyor; oynanış CI'daki duman testinde doğrulandı).
 - Yapay zekâ araçları sola dönüşte karşı yönden geleni beklemiyor (nadiren iç içe geçebilir).
 - Yayalar karşıya geçmiyor; trafik cezası/radar yok.
 - Sesler sentez; müzik yok.

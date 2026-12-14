@@ -615,6 +615,21 @@ class DepthMap:
         d = (stack[0] * (1 - tx) * (1 - ty) + stack[1] * tx * (1 - ty) + stack[2] * (1 - tx) * ty + stack[3] * tx * ty)
         return d
 
+    def half_width(self, ya, yb):
+        """Smallest covered half-width (x >= 0, contiguous from the centre) between heights ya..yb."""
+        r0 = max(int(math.floor((ya - self.y0) / self.res)), 0)
+        r1 = min(int(math.ceil((yb - self.y0) / self.res)) + 1, self.ny - 1)
+        hw = None
+        for r in range(r0, r1 + 1):
+            fin = np.isfinite(self.D[r])
+            if not fin[0]:
+                return 0.0
+            bad = np.where(~fin)[0]
+            last = (int(bad[0]) - 1) if len(bad) else (len(fin) - 1)
+            w = last * self.res
+            hw = w if hw is None else min(hw, w)
+        return hw if hw is not None else 0.0
+
     def point(self, x, y, offset=0.0):
         d = self.depth(x, y) + offset
         sgn = 1.0 if self.front else -1.0
@@ -635,6 +650,7 @@ class DepthMap:
 
 
 DECAL_LOD = [0]
+DECAL_SKIPPED = []   # (mesh, cx, cy): body yüzeyine sığmadığı için atlanan çıkartmalar (bake uyarı verir)
 
 
 def decal(m, dm, cx, cy, a, b, style, offset=0.004, n_exp=3.0, nx=16, ny=8, tilt=0.0):
@@ -657,8 +673,15 @@ def decal(m, dm, cx, cy, a, b, style, offset=0.004, n_exp=3.0, nx=16, ny=8, tilt
     N = dm.normal(X, Y)
     valid = np.isfinite(P).all(-1) & (np.abs(P[..., 2]) < 50)
     if not valid.all():
+        DECAL_SKIPPED.append((m.name, round(float(cx), 3), round(float(cy), 3)))
         return
     m.add(P.reshape(-1, 3), N.reshape(-1, 3), grid_quads(nx, ny), style)
+
+
+def fit_x(dm, want_x, cy, a, b, margin=0.012):
+    """Lamp centre |x| so that a lamp of half-size (a, b) lies fully on the body silhouette."""
+    hw = dm.half_width(cy - b - 0.01, cy + b + 0.01)
+    return min(want_x, hw - a - margin)
 
 
 def add_lights(m, sp, body, ptype):
@@ -673,8 +696,9 @@ def add_lights(m, sp, body, ptype):
     # ---- headlights
     hy = front_top - (0.10 if not sp.van else 0.13)
     hw_, hh_ = (0.20, 0.058) if sporty else (0.19, 0.068)
+    hx_abs = fit_x(fdm, W / 2 - 0.235, hy, hw_ + 0.018, hh_ + 0.016 + (hw_ + 0.018) * 0.10)
     for sgn in (1, -1):
-        hx = sgn * (W / 2 - 0.235)
+        hx = sgn * hx_abs
         tilt = sgn * (0.10 if sporty else 0.05)
         decal(m, fdm, hx, hy, hw_ + 0.018, hh_ + 0.016, S('#2c3138', 0.8, metal=0.8), offset=0.003, tilt=tilt)
         decal(m, fdm, hx, hy, hw_, hh_, HEAD, offset=0.007, tilt=tilt)
@@ -704,10 +728,15 @@ def add_lights(m, sp, body, ptype):
     iy = sp.bumper_low + 0.10
     decal(m, fdm, 0, iy, 0.40, 0.055, S('#0d0e0f', 0.35), offset=0.004, n_exp=5)
     # ---- tail lights
-    ty = rear_top - (0.11 if not sp.van else 0.34)
+    # vans: tall lamps beside the rear door (the roof area tapers); cars: under the boot lid / hatch
+    ty = rear_top - 0.11 if not sp.van else sp.belt[0] - 0.20
     tw_, th_ = (0.20, 0.06) if not sp.van else (0.07, 0.16)
+    tx_abs = fit_x(rdm, W / 2 - (0.21 if not sp.van else 0.10), ty, tw_ + 0.014, th_ + 0.012)
+    if tx_abs < tw_ + 0.10:  # very narrow tail: smaller lamps
+        tw_ *= 0.8
+        tx_abs = fit_x(rdm, W / 2 - (0.21 if not sp.van else 0.10), ty, tw_ + 0.014, th_ + 0.012)
     for sgn in (1, -1):
-        tx = sgn * (W / 2 - (0.21 if not sp.van else 0.10))
+        tx = sgn * tx_abs
         decal(m, rdm, tx, ty, tw_ + 0.014, th_ + 0.012, S('#2a0a0c', 0.8), offset=0.003)
         decal(m, rdm, tx, ty, tw_, th_, TAIL, offset=0.007)
         decal(m, rdm, tx - sgn * tw_ * 0.62, ty - th_ * 0.25, tw_ * 0.25, th_ * 0.45, REVERSE, offset=0.010, n_exp=4)
@@ -722,7 +751,12 @@ def add_lights(m, sp, body, ptype):
 def add_plates(m, sp, body, plate_code):
     for front in (True, False):
         dm = sp._fdm if front else sp._rdm
-        yy = sp.bumper_low + 0.14 if front else body.top_at(-sp.L / 2 + 0.1) - 0.27
+        if front:
+            yy = sp.bumper_low + 0.14
+        elif sp.van:
+            yy = sp.belt[0] - 0.16      # van: on the rear door under the window
+        else:
+            yy = body.top_at(-sp.L / 2 + 0.1) - 0.27
         decal(m, dm, 0.0, yy, 0.262, 0.062, S('#111', 0.4), offset=0.004, n_exp=8, nx=6, ny=4)
         decal(m, dm, 0.0, yy, 0.255, 0.056, PLATE, offset=0.008, n_exp=8, nx=6, ny=4)
         decal(m, dm, -0.232, yy, 0.022, 0.054, PLATE_BLUE, offset=0.010, n_exp=8, nx=4, ny=4)
