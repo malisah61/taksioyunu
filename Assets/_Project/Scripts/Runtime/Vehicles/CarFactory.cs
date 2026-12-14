@@ -81,11 +81,26 @@ namespace Taksi.Vehicles
                     var drv = PersonFactory.Build(61, root.transform, false, 0, 1);
                     drv.name = "Şoför";
                     drv.PlayNow(PersonPose.Drive);
-                    Vector3 eye = interior.GetAnchor("cam_driver").Pos;
+                    // baş kemiği: model verisindeki sürücü noktası (koltuğa yaslı, eller simide yetişir);
+                    // eski modellerde gözün ~10 cm altı, biraz arkası
+                    Vector3 headAt = interior.HasAnchor("driver_head")
+                        ? interior.GetAnchor("driver_head").Pos
+                        : interior.GetAnchor("cam_driver").Pos - new Vector3(0f, 0.10f, 0.05f);
                     Vector3 head = root.transform.InverseTransformPoint(drv.BoneWorld("Head"));
-                    // baş kemiği gözün ~10 cm altında, biraz arkasında
-                    drv.transform.localPosition = (eye - new Vector3(0f, 0.10f, 0.05f)) - head;
+                    drv.transform.localPosition = headAt - head;
                     drv.transform.localRotation = Quaternion.identity;
+                    // eller direksiyon simidinde (simitle birlikte döner, tam kilitte ±85°'de kalır)
+                    if (vis.SteeringWheel != null)
+                    {
+                        var grip = new GameObject("Tutamaklar").transform;
+                        grip.SetParent(vis.SteeringWheel.parent, false);
+                        grip.localPosition = vis.SteeringWheel.localPosition;
+                        grip.localRotation = vis.SteeringBase;
+                        vis.GripRoot = grip;
+                        drv.HandTargetL = GripPoint(grip, "TutamakSol", -0.155f);
+                        drv.HandTargetR = GripPoint(grip, "TutamakSag", 0.155f);
+                        drv.PlayNow(PersonPose.Drive);
+                    }
                     foreach (var t in drv.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layers.Interior;
                     drv.SetShadows(quality > 0);
                     vis.Driver = drv;
@@ -143,6 +158,15 @@ namespace Taksi.Vehicles
             vis.DoorSlam += () => audio.PlayOneShot(ProcAudio.Door, 0.75f);
             deformer.ApplySavedDamage(state.damage, def.Id.GetHashCode());
             return car;
+        }
+
+        /// <summary>Direksiyon simidinde saat 10:30 / 1:30 konumunda, sürücüye bakan tutma noktası.</summary>
+        private static Transform GripPoint(Transform wheel, string name, float x)
+        {
+            var g = new GameObject(name).transform;
+            g.SetParent(wheel, false);
+            g.localPosition = new Vector3(x, 0.04f, 0.095f);
+            return g;
         }
 
         private static void BuildCockpit(CarVisuals vis, Transform ir, ModelData interior, Texture gpsTexture, int quality)

@@ -25,6 +25,8 @@ namespace Taksi.People
         /// <summary>Şu anki klibin başından beri geçen süre (sn).</summary>
         public float PoseTime { get; private set; }
         public bool Female { get; private set; }
+        /// <summary>El hedefleri (ör. direksiyon simidindeki tutma noktaları). Atanırsa kollar her karede uzanır (iki kemikli IK).</summary>
+        public Transform HandTargetL, HandTargetR;
 
         private HumanBody _body;
         private Transform[] _b;
@@ -37,6 +39,7 @@ namespace Taksi.People
         private int _skip;
         private bool _force = true;
         private int _spine2 = -1;
+        private int _uaL = -1, _laL = -1, _hL = -1, _uaR = -1, _laR = -1, _hR = -1;
         private static Camera _cam;
 
         public void Init(HumanBody body, Transform[] bones, SkinnedMeshRenderer r, bool female)
@@ -46,6 +49,8 @@ namespace Taksi.People
             _renderer = r;
             Female = female;
             _spine2 = HumanLibrary.BoneIndex("spine_02");
+            _uaL = HumanLibrary.BoneIndex("upperarm_l"); _laL = HumanLibrary.BoneIndex("lowerarm_l"); _hL = HumanLibrary.BoneIndex("hand_l");
+            _uaR = HumanLibrary.BoneIndex("upperarm_r"); _laR = HumanLibrary.BoneIndex("lowerarm_r"); _hR = HumanLibrary.BoneIndex("hand_r");
             _skip = Random.Range(0, 3);
             Apply(Pose, 0f, true);
             _tCur = Random.value * (_cur != null ? _cur.Length : 1f);
@@ -190,6 +195,36 @@ namespace Taksi.People
             if (Hunch > 0f && _spine2 >= 0) _qa[_spine2] = _qa[_spine2] * Quaternion.Euler(Hunch, 0f, 0f);
             _b[0].localPosition = hip;
             for (int i = 0; i < nb; i++) _b[i].localRotation = _qa[i];
+            if (HandTargetL != null) SolveArm(_uaL, _laL, _hL, HandTargetL.position);
+            if (HandTargetR != null) SolveArm(_uaR, _laR, _hR, HandTargetR.position);
+        }
+
+        /// <summary>
+        /// İki kemikli analitik IK: omuz-dirsek-bilek zinciri, bilek hedefe gelsin. Dirsek, klipteki dirseğin
+        /// tarafında kalır (kol doğal büküm düzleminde). El, ön kola göre klipteki duruşunu korur.
+        /// </summary>
+        private void SolveArm(int ua, int la, int hd, Vector3 target)
+        {
+            if (ua < 0 || la < 0 || hd < 0) return;
+            Transform a = _b[ua], b = _b[la], c = _b[hd];
+            Vector3 ap = a.position, bp = b.position, cp = c.position;
+            float lab = (bp - ap).magnitude, lbc = (cp - bp).magnitude;
+            if (lab < 1e-4f || lbc < 1e-4f) return;
+            Vector3 d = target - ap;
+            float dist = d.magnitude;
+            if (dist < 1e-4f) return;
+            Vector3 dn = d / dist;
+            // bilek, kavrama noktasının biraz gerisinde (yumruk simidi sarar)
+            dist = Mathf.Clamp(dist - 0.045f, 0.05f, (lab + lbc) * 0.999f);
+            Vector3 pole = (bp - ap) - dn * Vector3.Dot(bp - ap, dn);
+            if (pole.sqrMagnitude < 1e-8f) pole = -transform.up;
+            pole.Normalize();
+            float ca = Mathf.Clamp((lab * lab + dist * dist - lbc * lbc) / (2f * lab * dist), -1f, 1f);
+            Vector3 elbow = ap + lab * (ca * dn + Mathf.Sqrt(1f - ca * ca) * pole);
+            Vector3 wrist = ap + dn * dist;
+            a.rotation = Quaternion.FromToRotation(bp - ap, elbow - ap) * a.rotation;
+            Vector3 c1 = c.position;
+            b.rotation = Quaternion.FromToRotation(c1 - elbow, wrist - elbow) * b.rotation;
         }
 
         private static Vector3 SampleInto(HumanClip c, float t, Quaternion[] outQ, int nb)

@@ -15,6 +15,8 @@ namespace Taksi.Vehicles
         public Transform InteriorRoot;
         public Transform SteeringWheel;
         public Quaternion SteeringBase;
+        /// <summary>Sürücünün el tutamakları: simitle döner ama ±85°'de kalır (tam kilitte eller çaprazlanmasın).</summary>
+        public Transform GripRoot;
         public Transform NeedleSpeed, NeedleRpm;
         public Quaternion NeedleSpeedBase, NeedleRpmBase;
         public Text TaximeterText;
@@ -123,6 +125,8 @@ namespace Taksi.Vehicles
             }
             if (SteeringWheel != null)
                 SteeringWheel.localRotation = SteeringBase * Quaternion.Euler(0f, _car.SteerAngle * 11f, 0f);
+            if (GripRoot != null)
+                GripRoot.localRotation = SteeringBase * Quaternion.Euler(0f, Mathf.Clamp(_car.SteerAngle * 11f, -85f, 85f), 0f);
             if (!_interiorVisible) return;
             if (NeedleSpeed != null)
             {

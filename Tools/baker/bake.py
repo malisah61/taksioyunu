@@ -109,8 +109,18 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     t0 = time.time()
     rep = bake_humans()
-    print('humans: ' + ', '.join(f'{k} {v[0]} verts/{v[1]} tris' for k, v in rep.items() if k != 'clips')
+    print('humans: ' + ', '.join(f'{k} {v[0]} verts/{v[1]} tris' for k, v in rep.items() if k not in ('clips', 'fit'))
           + f'; {len(rep["clips"])} clips  ({time.time() - t0:.1f}s)')
+    # the car cabins are built around cabin.py; warn if the baked poses drifted from it
+    import cabin as CB
+    fit = rep.get('fit', {})
+    drv = fit.get(('erkek', 'Driving_Loop'))
+    sit = fit.get(('erkek', 'CarSit_Idle_Loop'))
+    if drv and abs(drv[0] - CB.DRIVER_HEAD_DY) > 0.012:
+        print(f'UYARI: sürücü baş yüksekliği {drv[0]} != cabin.DRIVER_HEAD_DY {CB.DRIVER_HEAD_DY}')
+    if sit and abs(sit[0] + 0.229 - CB.HEAD_TOP_DY) > 0.015:
+        print(f'UYARI: oturan yolcu saç üstü {sit[0] + 0.229:.3f} != cabin.HEAD_TOP_DY {CB.HEAD_TOP_DY}')
+    print(f'   oturuş ölçüleri (baş-kalça dy, dz): {fit}')
     for name, fn in (('cars', bake_cars), ('city', lambda: bake_city(a.kenney))):
         meshes = fn()
         n = write_library(os.path.join(OUT, name + '.bytes'), meshes)

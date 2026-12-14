@@ -56,6 +56,39 @@ namespace Taksi.Tests
             Object.Destroy(rt);
         }
 
+        /// <summary>Arka koltuktaki yolcunun saçı tavan döşemesine girmesin; şoförün bilekleri simitte olsun.</summary>
+        private static void CheckCabin(GameManager gm)
+        {
+            var car = gm.Car;
+            var interior = ModelLibrary.Get("interior_" + car.Def.Id);
+            Taksi.People.Person passenger = null, driver = null;
+            foreach (var p in car.GetComponentsInChildren<Taksi.People.Person>(true))
+            {
+                if (p.Pose == Taksi.People.PersonPose.Drive) driver = p;
+                else if (p.Pose == Taksi.People.PersonPose.CarSit || p.Pose == Taksi.People.PersonPose.CarSitTalk) passenger = p;
+            }
+            Assert.IsNotNull(passenger, "Arka koltukta oturan yolcu yok");
+            float head = car.transform.InverseTransformPoint(passenger.BoneWorld("Head")).y;
+            float foot = car.transform.InverseTransformPoint(passenger.BoneWorld("foot_l")).y;
+            float hair = head + (passenger.Female ? 0.21f : 0.23f);
+            if (interior != null && interior.HasAnchor("liner_rear_R"))
+            {
+                float liner = interior.GetAnchor("liner_rear_R").Pos.y;
+                float floor = interior.HasAnchor("floor_rear") ? interior.GetAnchor("floor_rear").Pos.y : 0f;
+                Debug.Log("[Duman] Yolcu saç üstü " + hair.ToString("0.000") + " m, tavan döşemesi " + liner.ToString("0.000") +
+                          " m; ayak bileği " + foot.ToString("0.000") + " m, taban " + floor.ToString("0.000") + " m");
+                Assert.Less(hair, liner + 0.02f, "Yolcunun başı tavandan çıkıyor");
+                Assert.Greater(foot, floor - 0.03f, "Yolcunun ayakları tabandan aşağı iniyor");
+            }
+            if (driver != null && driver.HandTargetL != null && driver.HandTargetR != null)
+            {
+                float dl = Vector3.Distance(driver.BoneWorld("hand_l"), driver.HandTargetL.position);
+                float dr = Vector3.Distance(driver.BoneWorld("hand_r"), driver.HandTargetR.position);
+                Debug.Log("[Duman] Şoför bilek-simit uzaklığı: sol " + dl.ToString("0.000") + " m, sağ " + dr.ToString("0.000") + " m");
+                Assert.Less(Mathf.Max(dl, dr), 0.09f, "Şoförün elleri direksiyona yetişmiyor");
+            }
+        }
+
         private static IEnumerator Frames(int n)
         {
             for (int i = 0; i < n; i++) yield return null;
@@ -145,6 +178,19 @@ namespace Taksi.Tests
                 Assert.AreEqual(PassengerSystem.Phase.Riding, gm.Passengers.Current, "Yolcu binmedi");
                 yield return Frames(5);
                 Shot(cam, "07_yolculuk");
+                // araç içi: yolcunun başı tavanın altında, şoförün elleri direksiyonda mı?
+                CheckCabin(gm);
+                gm.Rig.enabled = false;
+                var ct = gm.Car.transform;
+                cam.transform.position = ct.TransformPoint(new Vector3(2.4f, 1.3f, -0.35f));
+                cam.transform.LookAt(ct.TransformPoint(new Vector3(0f, 0.95f, -0.45f)));
+                yield return Frames(3);
+                Shot(cam, "07b_icerisi_yandan");
+                cam.transform.position = ct.TransformPoint(new Vector3(-1.5f, 1.35f, 2.7f));
+                cam.transform.LookAt(ct.TransformPoint(new Vector3(-0.3f, 1.0f, -0.3f)));
+                yield return Frames(3);
+                Shot(cam, "07c_sofor_onden");
+                gm.Rig.enabled = true;
                 gm.Rig.SetMode(CamMode.Cockpit);
                 yield return Frames(5);
                 Shot(cam, "08_yolculuk_kokpit");

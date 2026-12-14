@@ -19,6 +19,7 @@ Vertex colour R = slot/255: 0 skin, 1 top, 2 bottom, 3 shoes, 4 hair+brows, 5 ey
 import json, os, math, struct
 import numpy as np
 from PIL import Image
+import cabin as CB
 
 RT_BONES = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
             'clavicle_l', 'upperarm_l', 'lowerarm_l', 'hand_l',
@@ -573,6 +574,12 @@ def hail_clip(idle_R, g, idle_WR):
     return R
 
 
+def car_lift(hip_world, hip_h, sc):
+    """How far the feet must rise (model units) so a chair-sitting clip (feet on the ground) puts them on a car
+    floor that is hip_h (world metres, scaled body) below the pelvis."""
+    return float(np.mean(hip_world[:, 1])) - hip_h / sc
+
+
 def leg_ik_clip(g, Tloc, Rloc, lift=0.16, forward=0.10, weight=None):
     """Raise/move the feet (two-bone IK on thigh+calf, knee plane kept) -> car seat pose (low seat, high floor).
     weight: per-frame blend 0..1 (None = 1)."""
@@ -704,11 +711,11 @@ def bake(out_bytes, out_png, ubc_dir=SRC_UBC, ual_path=SRC_UAL):
     def wstr(s_):
         b = s_.encode('utf8'); out.extend(struct.pack('<H', len(b))); out.extend(b)
 
-    def pack_mesh(ps):
+    def pack_mesh(ps, sc):
         Pp, Nn, UVs, SL, BJ, BW, IDX = [], [], [], [], [], [], []
         base = 0
         for pt in ps:
-            Pp.append(pt['P'] * np.array([-1, 1, 1])); Nn.append(pt['N'] * np.array([-1, 1, 1]))
+            Pp.append(pt['P'] * np.array([-1, 1, 1]) * sc); Nn.append(pt['N'] * np.array([-1, 1, 1]))
             UVs.append(atlas_uvs(pt)); SL.append(pt['slot']); BJ.append(pt['RJ']); BW.append(pt['RW'])
             IDX.append(pt['I'][:, ::-1] + base); base += len(pt['P'])
         P = np.concatenate(Pp); N = np.concatenate(Nn); UV = np.concatenate(UVs); SLt = np.concatenate(SL)
@@ -756,11 +763,12 @@ def bake(out_bytes, out_png, ubc_dir=SRC_UBC, ual_path=SRC_UAL):
     for female, g, parts in bodies:
         wstr('kadin' if female else 'erkek')
         sk = Skel(g)
+        sc = CB.HUMAN_SCALE[female]                  # whole body scale (lengths, hips, speeds)
         WM, WP = sk.rest_world()
         for b in RT_BONES:
             i = g.index[b]
             Rw = WM[i] / np.linalg.norm(WM[i], axis=0, keepdims=True)
-            q = m2q(to_unity_R(Rw)); p = WP[i] * np.array([-1, 1, 1])
+            q = m2q(to_unity_R(Rw)); p = WP[i] * np.array([-1, 1, 1]) * sc
             out.extend(struct.pack('<7f', *p, *q))
         # outfits: short and long sleeves
         out.extend(struct.pack('<i', 2))
@@ -768,7 +776,7 @@ def bake(out_bytes, out_png, ubc_dir=SRC_UBC, ual_path=SRC_UAL):
             ps = copy.deepcopy(parts)
             dress(ps, female, long_sl)
             wstr('uzun' if long_sl else 'kisa')
-            report[('kadin' if female else 'erkek') + ('_uzun' if long_sl else '_kisa')] = pack_mesh(ps)
+            report[('kadin' if female else 'erkek') + ('_uzun' if long_sl else '_kisa')] = pack_mesh(ps, sc)
         # clips for this body
         names = list(CLIPS) + ['Hail_Loop', 'CarSit_Idle_Loop', 'CarSit_Talking_Loop']
         derived = {'Hail_Loop': 'Idle_Loop', 'CarSit_Idle_Loop': 'Sitting_Idle_Loop', 'CarSit_Talking_Loop': 'Sitting_Talking_Loop'}
@@ -779,15 +787,21 @@ def bake(out_bytes, out_png, ubc_dir=SRC_UBC, ual_path=SRC_UAL):
             if nm == 'Hail_Loop':
                 Rloc = hail_clip(Rloc, g, tWR)
             elif nm.startswith('CarSit'):
-                Rloc = leg_ik_clip(g, Tloc, Rloc)
+                # car seat: pelvis REAR_HIP_H above the floor, feet flat on it
+                Rloc = leg_ik_clip(g, Tloc, Rloc, lift=car_lift(hip_world, CB.REAR_HIP_H, sc), forward=CB.REAR_FEET_FWD / sc)
+            elif nm == 'Driving_Loop':
+                Rloc = leg_ik_clip(g, Tloc, Rloc, lift=car_lift(hip_world, CB.DRIVER_HIP_H, sc), forward=CB.DRIVER_FEET_FWD / sc)
             F = len(times)
             loop = nm.endswith('_Loop')
-            speed = SPEEDS.get(nm, 0.0)
+            speed = SPEEDS.get(nm, 0.0) * sc
             wstr(nm)
             out.extend(struct.pack('<iBff', F, 1 if loop else 0, float(FPS), speed))
-            out.extend((hip_world * np.array([-1, 1, 1])).astype('<f4').tobytes())
-            WMf, _ = sk.fk(Tloc, Rloc)
+            out.extend((hip_world * np.array([-1, 1, 1]) * sc).astype('<f4').tobytes())
+            WMf, WPf = sk.fk(Tloc, Rloc)
             WR = WMf / np.linalg.norm(WMf, axis=-2, keepdims=True)
+            if nm in ('CarSit_Idle_Loop', 'Driving_Loop'):
+                hd = (WPf[0, g.index['Head']] - WPf[0, g.index['pelvis']]) * sc
+                report.setdefault('fit', {})[('kadin' if female else 'erkek', nm)] = (round(float(hd[1]), 3), round(float(hd[2]), 3))
             Q = np.zeros((F, len(RT_BONES), 4))
             for k, b in enumerate(RT_BONES):
                 i = g.index[b]

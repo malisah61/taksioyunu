@@ -1,6 +1,7 @@
 """Procedural vehicles: smooth lofted body (no boxes), wheels, lights, taxi details and a full cockpit."""
 import math
 import numpy as np
+import cabin as CB
 from mb import (Mesh, S, Style, rounded_box, lathe, lathe_hard, torus, cylinder, sphere, disc, place, combine,
                 grid_quads, smooth_normals, pixel_text, text_width, quad, mat_trs, xform)
 
@@ -54,36 +55,40 @@ SPECS = {
     'serce': Spec(L=4.05, W=1.74, WB=2.52, FO=0.82, R=0.30, track=1.48, hatch=True, van=False,
                   top=[(-1.00, 0.78), (-0.985, 0.96), (-0.93, 1.12), (-0.86, 1.30), (-0.62, 1.47), (0.08, 1.50),
                        (0.47, 1.00), (0.86, 0.86), (0.97, 0.80), (1.0, 0.70)],
-                  belt=(1.00, 1.05), sill=0.32, bumper_low=0.30, wheel='alloy5'),
+                  belt=(1.00, 1.05), sill=0.24, bumper_low=0.30, wheel='alloy5'),
     'marti': Spec(L=4.53, W=1.79, WB=2.64, FO=0.90, R=0.31, track=1.52, hatch=False, van=False,
                   top=[(-1.00, 0.74), (-0.985, 0.92), (-0.94, 1.00), (-0.72, 1.035), (-0.62, 1.07), (-0.36, 1.44),
                        (0.14, 1.47), (0.52, 1.00), (0.90, 0.84), (0.975, 0.80), (1.0, 0.70)],
-                  belt=(0.98, 1.03), sill=0.32, bumper_low=0.28, wheel='alloy5'),
+                  belt=(0.98, 1.03), sill=0.24, bumper_low=0.28, wheel='alloy5'),
     'atmaca': Spec(L=4.62, W=1.83, WB=2.70, FO=0.92, R=0.33, track=1.56, hatch=False, van=False,
-                   top=[(-1.00, 0.74), (-0.985, 0.93), (-0.92, 1.01), (-0.70, 1.04), (-0.58, 1.10), (-0.30, 1.40),
-                        (0.10, 1.42), (0.50, 0.98), (0.90, 0.80), (0.975, 0.76), (1.0, 0.66)],
-                   belt=(0.96, 1.00), sill=0.30, bumper_low=0.24, wheel='sport'),
+                   top=[(-1.00, 0.74), (-0.985, 0.93), (-0.92, 1.01), (-0.70, 1.04), (-0.58, 1.10), (-0.30, 1.42),
+                        (0.10, 1.435), (0.50, 0.98), (0.90, 0.80), (0.975, 0.76), (1.0, 0.66)],
+                   belt=(0.96, 1.00), sill=0.22, bumper_low=0.24, wheel='sport'),
     'pelikan': Spec(L=4.42, W=1.82, WB=2.76, FO=0.86, R=0.31, track=1.54, hatch=True, van=True,
                     top=[(-1.00, 0.84), (-0.99, 1.30), (-0.97, 1.74), (-0.92, 1.85), (0.30, 1.86), (0.42, 1.70),
                          (0.62, 1.12), (0.88, 0.96), (0.975, 0.86), (1.0, 0.74)],
-                    belt=(1.06, 1.10), sill=0.36, bumper_low=0.32, wheel='steel'),
+                    belt=(1.06, 1.10), sill=0.28, bumper_low=0.32, wheel='steel'),
     'albatros': Spec(L=4.92, W=1.87, WB=2.90, FO=0.96, R=0.34, track=1.60, hatch=False, van=False,
                      top=[(-1.00, 0.76), (-0.985, 0.95), (-0.94, 1.04), (-0.74, 1.065), (-0.62, 1.10), (-0.34, 1.46),
                           (0.16, 1.49), (0.53, 1.02), (0.90, 0.86), (0.975, 0.82), (1.0, 0.72)],
-                     belt=(1.00, 1.05), sill=0.33, bumper_low=0.28, wheel='multi'),
+                     belt=(1.00, 1.05), sill=0.25, bumper_low=0.28, wheel='multi'),
     'simsek': Spec(L=4.32, W=1.84, WB=2.72, FO=0.84, R=0.33, track=1.58, hatch=True, van=False, ev=True,
                    top=[(-1.00, 0.80), (-0.985, 1.00), (-0.95, 1.18), (-0.84, 1.40), (-0.55, 1.57), (0.10, 1.60),
                         (0.50, 1.06), (0.88, 0.90), (0.975, 0.84), (1.0, 0.74)],
-                   belt=(1.04, 1.10), sill=0.36, bumper_low=0.32, wheel='aero'),
+                   belt=(1.04, 1.10), sill=0.28, bumper_low=0.32, wheel='aero'),
     'suv': Spec(L=4.55, W=1.86, WB=2.68, FO=0.88, R=0.36, track=1.60, hatch=True, van=False,
                 top=[(-1.00, 0.88), (-0.99, 1.10), (-0.96, 1.40), (-0.90, 1.62), (-0.60, 1.70), (0.12, 1.72),
                      (0.48, 1.14), (0.88, 1.00), (0.975, 0.94), (1.0, 0.84)],
-                belt=(1.12, 1.18), sill=0.42, bumper_low=0.40, wheel='multi'),
+                belt=(1.12, 1.18), sill=0.34, bumper_low=0.40, wheel='multi'),
     'dolmus': Spec(L=5.9, W=2.0, WB=3.6, FO=1.0, R=0.36, track=1.70, hatch=True, van=True,
                    top=[(-1.00, 0.90), (-0.995, 1.60), (-0.98, 2.30), (-0.95, 2.42), (0.50, 2.45), (0.62, 2.20),
                         (0.75, 1.30), (0.92, 1.10), (0.985, 1.00), (1.0, 0.86)],
-                   belt=(1.18, 1.22), sill=0.42, bumper_low=0.40, wheel='steel'),
+                   belt=(1.18, 1.22), sill=0.34, bumper_low=0.40, wheel='steel'),
 }
+
+
+for _k, _v in SPECS.items():
+    _v.name = _k
 
 
 def smoothstep(e0, e1, x):
@@ -342,6 +347,26 @@ class Body:
     def top_at(self, z):
         i = int(np.argmin(np.abs(self.z - z)))
         return self.prs[i]['top']
+
+
+def Body_front_cabin_end(sp):
+    """Last z inside the cabin before the front wheel arches."""
+    zf = sp.L / 2 - sp.FO
+    return zf - sp.R - 0.18
+
+
+def roof_y(body, x, z):
+    """Outer body surface height at lateral x over station z (highest crossing of the section)."""
+    G = body.grid
+    i = int(np.argmin(np.abs(G[:, 0, 2] - z)))
+    sec = G[i]
+    best = None
+    for k in range(len(sec) - 1):
+        x0, y0, x1, y1 = sec[k, 0], sec[k, 1], sec[k + 1, 0], sec[k + 1, 1]
+        if (x0 - x) * (x1 - x) <= 0 and abs(x1 - x0) > 1e-9:
+            y = y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+            best = y if best is None else max(best, y)
+    return float(best if best is not None else sec[:, 1].max())
 
 
 def mirror_style(st):
@@ -944,24 +969,52 @@ def cockpit(sp, body):
             m.add(*place((P, N, I), t=(sgn * (inner_w - 0.01), belt - 0.25, (z0 + z1) / 2 - 0.05)), SOFT)
             P, N, I = rounded_box((0.02, 0.03, 0.09), 0.01, 1)
             m.add(*place((P, N, I), t=(sgn * (inner_w - 0.02), belt - 0.12, z1 - 0.18)), S('#7a7e85', 0.7, metal=0.8))
-    # seats
-    seat_z = sp.zB - 0.28
+    # seats. The people are baked once for every car (see cabin.py): the driver is aligned to cam_driver, so
+    # the front cushions sit just under his pelvis; the rear bench is set so a seated man clears the roof liner.
+    floor_top = sp.sill + 0.04
+    cam_z = sp.zB - 0.08                                  # driver eye (cockpit camera)
+    seat_z = cam_z + CB.DRIVER_FWD                        # backrest just behind the driver's back
+    cam_y = belt + 0.285
+    drv_hip = cam_y - 0.10 - CB.DRIVER_HEAD_DY
+    front_y = drv_hip - CB.CUSHION_DROP - 0.265          # seat(): cushion top = y + 0.265
     for sx in (xd, -xd):
-        seat(m, sx, sp.sill + 0.04, seat_z, FABRIC, FABRIC2)
-    m.anchor('seat_front_R', (-xd, sp.sill + 0.30, seat_z))
+        seat(m, sx, front_y, seat_z + (CB.FRONT_R_SEAT_FWD if sx > 0 else 0.0), FABRIC, FABRIC2)
+    m.anchor('seat_front_R', (-xd, front_y + 0.265, seat_z + CB.FRONT_R_SEAT_FWD))
     rear_z = sp.zr0 - 0.05 if not sp.van else sp.zB - 0.95
-    if rear_z > sp.door_rear1 - 0.2 or True:
-        bench(m, inner_w - 0.05, sp.sill + 0.05, rear_z, FABRIC, FABRIC2)
-    m.anchor('seat_rear_R', (0.38 * W / 1.79, sp.sill + 0.30, rear_z + 0.02))
-    m.anchor('seat_rear_L', (-0.38 * W / 1.79, sp.sill + 0.30, rear_z + 0.02))
-    m.anchor('seat_rear_M', (0.0, sp.sill + 0.30, rear_z + 0.02))
-    # steering column + wheel are separate meshes; anchor
-    sw_center = (xd, dash_top - 0.05, dash_back - 0.20)
-    P, N, I = cylinder(0.035, 0.24, 12)
-    m.add(*place((P, N, I), t=(xd, dash_top - 0.11, dash_back - 0.03), r=(90 - 25 + 180, 0, 0)), DASH2)
+    hx = 0.38 * W / 1.79
+    hip_z = rear_z + 0.06                                 # runtime: seat anchor z + 0.04
+    head_z = hip_z + CB.HEAD_TOP_DZ
+    liner = roof_y(body, hx + 0.03, head_z) - 0.035
+    hip_y = min(floor_top + CB.REAR_HIP_H + 0.02, liner - CB.HEAD_CLEAR - CB.HEAD_TOP_DY)
+    if hip_y < floor_top + CB.REAR_HIP_H - 0.03:
+        print('  UYARI %s: arka yolcu tavana sigmiyor (kalca %.3f, taban+%.3f)' % (getattr(sp, 'name', '?'), hip_y, hip_y - floor_top))
+    cushion = hip_y - CB.CUSHION_DROP
+    bench(m, inner_w - 0.05, cushion - 0.29, rear_z, FABRIC, FABRIC2)   # bench(): cushion top = y + 0.29
+    m.anchor('seat_rear_R', (hx, cushion, rear_z + 0.02))
+    m.anchor('seat_rear_L', (-hx, cushion, rear_z + 0.02))
+    m.anchor('seat_rear_M', (0.0, cushion, rear_z + 0.02))
+    m.anchor('liner_rear_R', (hx, liner, head_z))
+    m.anchor('floor_rear', (hx, floor_top, rear_z + 0.45))
+    m.anchor('cushion_front', (xd, front_y + 0.265, seat_z))
+    # steering column + wheel (wheel is a separate mesh): within the driver's reach, column runs into the dash
+    wz = min(cam_z + CB.STEER_D, dash_back - 0.10)
+    sw_center = (xd, dash_top - 0.10, wz)                # top of the rim stays under the gauges
+    cdir = np.array([0.0, -math.sin(math.radians(25)), math.cos(math.radians(25))])   # wheel -> dash
+    t1 = max((dash_back + 0.05 - wz) / cdir[2], 0.12)
+    P, N, I = cylinder(0.035, t1 - 0.03, 12)               # cylinder grows along local +y; r=115 -> cdir
+    m.add(*place((P, N, I), t=tuple(np.array(sw_center) + cdir * 0.03), r=(115, 0, 0)), DASH2)
+    P, N, I = cylinder(0.06, 0.07, 14, r2=0.045)           # column shroud where it enters the dash
+    m.add(*place((P, N, I), t=tuple(np.array(sw_center) + cdir * (t1 - 0.07)), r=(115, 0, 0)), DASH)
     m.anchor('steer_pivot', sw_center, (-65, 0, 0))
+    # toe board: closes the footwell under the dash (no view into the wheel arches / engine bay)
+    toe_z = cam_z + CB.DRIVER_FWD + 0.39 + CB.DRIVER_FEET_FWD + 0.20
+    tb_z = min(max(dash_back + 0.25, toe_z), Body_front_cabin_end(sp))
+    tb_top = dash_top - 0.30
+    P, N, I = rounded_box((inner_w * 2, tb_top - floor_top + 0.02, 0.05), 0.02, 1)
+    m.add(*place((P, N, I), t=(0, (tb_top + floor_top) / 2, tb_z), r=(-20, 0, 0)), CARPET)
     # driver eye
-    m.anchor('cam_driver', (xd, belt + 0.285, seat_z + 0.20))
+    m.anchor('cam_driver', (xd, cam_y, cam_z))
+    m.anchor('driver_head', (xd, cam_y - 0.10, cam_z - 0.05 + CB.DRIVER_FWD))   # driver's Head bone
     m.anchor('cam_passenger_look', (0, belt + 0.15, rear_z))
     return m
 

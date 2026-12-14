@@ -277,17 +277,18 @@ namespace Taksi.Gameplay
             return new Vector3(1.3f, 0f, -0.5f);
         }
 
-        private Vector3 SeatAnchor() => _interior != null && _interior.HasAnchor("seat_rear_R") ? _interior.GetAnchor("seat_rear_R").Pos : new Vector3(0.4f, 0.6f, -0.9f);
+        private Vector3 SeatAnchor() => _interior != null && _interior.HasAnchor("seat_rear_R") ? _interior.GetAnchor("seat_rear_R").Pos : new Vector3(0.4f, 0.5f, -0.9f);
 
         /// <summary>
-        /// Oturan kişinin kök konumu: kalça koltuğun ~12 cm üstüne gelsin. Oturma klibinde kalça kökün gerisinde
-        /// durur (ayaklar önde); kenarda dışarı dönükken (90°) bu fark kapıya doğru döner, ayaklar dışarıda kalır.
+        /// Oturan kişinin kök konumu: kalça minderin (seat_rear_R = minder üstü) ~7.5 cm üstüne gelsin. Oturma klibinde
+        /// kalça kökün gerisinde durur (ayaklar önde); kenarda dışarı dönükken (90°) bu fark kapıya doğru döner,
+        /// ayaklar dışarıda kalır. Araç içi klip (CarSit) ayakları taban halısına indirir.
         /// </summary>
         private Vector3 SeatRootLocal(Person p, bool edge)
         {
             Vector3 seat = SeatAnchor();
             Vector3 hip = p != null ? p.ClipHip(PersonPose.Sit, false) : new Vector3(0f, 0.5f, -0.35f);
-            Vector3 target = new Vector3(seat.x + (edge ? 0.26f : 0f), seat.y + 0.12f, seat.z + 0.04f);
+            Vector3 target = new Vector3(seat.x + (edge ? 0.26f : 0f), seat.y + 0.075f, seat.z + 0.04f);
             Quaternion rot = edge ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
             return target - rot * hip;
         }
