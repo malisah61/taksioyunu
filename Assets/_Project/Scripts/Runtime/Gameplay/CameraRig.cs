@@ -80,7 +80,7 @@ namespace Taksi.Gameplay
                     Vector3 accLocal = new Vector3(-_car.SteerAngle * 0.0012f * _car.SpeedKmh * 0.1f, 0f, -Mathf.Clamp(_car.Accel, -8f, 8f) * 0.004f);
                     _lean = Vector3.Lerp(_lean, accLocal, 3f * dt);
                     pos = t.TransformPoint(_driverLocal + _lean);
-                    rot = t.rotation * Quaternion.Euler(LookPitch + 4f, LookYaw + _car.SteerAngle * 0.25f, 0f);
+                    rot = t.rotation * Quaternion.Euler(LookPitch + 1.5f, LookYaw + _car.SteerAngle * 0.25f, 0f);
                     return;
                 }
                 case CamMode.Hood:

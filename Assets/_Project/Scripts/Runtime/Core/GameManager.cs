@@ -235,7 +235,7 @@ namespace Taksi
         public CarController Car => _car;
         public Camera MainCamera => _cam;
         /// <summary>Testler için girdi geçersiz kılma (negatif = kapalı).</summary>
-        public float TestThrottle = -1f, TestBrake = -1f, TestSteer = -2f;
+        public float TestThrottle = -1f, TestBrake = -1f, TestSteer = -2f, TestLookYaw = float.NaN;
         public CameraRig Rig => _rig;
         public PassengerSystem Passengers => _ps;
         public CityWorld World => _world;
@@ -277,19 +277,32 @@ namespace Taksi
             foreach (var w in _ps.WaitingList)
             {
                 if (w.P == null) continue;
-                var pl = w.Pickup;
-                var pos = new Vector3(pl.Curb.x, 0.5f, pl.Curb.y);
-                // bordürden yola 2 m
-                var door = new Vector3(pl.Door.x, 0f, pl.Door.y);
-                var toRoad = (pos - door);
-                toRoad.y = 0f;
-                toRoad.Normalize();
-                pos += toRoad * 2.0f;
-                var dir = new Vector3(-toRoad.z, 0f, toRoad.x);
-                _car.Teleport(pos, Quaternion.LookRotation(dir, Vector3.up));
+                TestPlaceAtCurb(w.Pickup);
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Taksiyi yolcunun hedefinin önüne bırakır (duman testi varışı dener).</summary>
+        public bool TestPlaceAtDestination()
+        {
+            if (_ps.Destination == null) return false;
+            TestPlaceAtCurb(_ps.Destination);
+            return true;
+        }
+
+        private void TestPlaceAtCurb(Place pl)
+        {
+            var pos = new Vector3(pl.Curb.x, 0.5f, pl.Curb.y);
+            // bordürden yola 2 m
+            var door = new Vector3(pl.Door.x, 0f, pl.Door.y);
+            var toRoad = (pos - door);
+            toRoad.y = 0f;
+            toRoad.Normalize();
+            pos += toRoad * 2.0f;
+            // sağdan trafik: bordür aracın sağında kalsın
+            var dir = new Vector3(toRoad.z, 0f, -toRoad.x);
+            _car.Teleport(pos, Quaternion.LookRotation(dir, Vector3.up));
         }
 
         // ------------------------------------------------------------------ menüler
@@ -461,6 +474,7 @@ namespace Taksi
                 _car.Handbrake = _input.Handbrake;
             }
             if (_audio != null) _audio.HornHeld = _input.Horn;
+            _car.AllowReverse = _ps.Current != PassengerSystem.Phase.Boarding && _ps.Current != PassengerSystem.Phase.Alighting;
 
             if (Input.GetKeyDown(KeyCode.C)) { _rig.Cycle(); Save.settings.camera = (int)_rig.Mode; }
             if (Input.GetKeyDown(KeyCode.L)) ToggleLights();
@@ -473,8 +487,9 @@ namespace Taksi
             {
                 var d = _controls.Look.Delta;
                 _controls.Look.Delta = Vector2.zero;
-                _rig.LookHeld = _controls.Look.Held;
-                if (_controls.Look.Held)
+                _rig.LookHeld = _controls.Look.Held || !float.IsNaN(TestLookYaw);
+                if (!float.IsNaN(TestLookYaw)) _rig.LookYaw = TestLookYaw;
+                else if (_controls.Look.Held)
                 {
                     float k = _rig.Mode == CamMode.Cockpit ? 0.12f : 0.18f;
                     _rig.LookYaw = Mathf.Clamp(_rig.LookYaw + d.x * k, -150f, 150f);

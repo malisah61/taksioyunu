@@ -30,13 +30,13 @@ namespace Taksi.World
         private static readonly Color32 AsphaltAve = MeshKit.C("#2d3034", 45);
         private static readonly Color32 Mark = MeshKit.C("#e9e9e4", 70);
         private static readonly Color32 MarkYellow = MeshKit.C("#e8c23a", 70);
-        private static readonly Color32 Pave = MeshKit.C("#b4afa6", 30);
-        private static readonly Color32 PaveDark = MeshKit.C("#a39e95", 30);
-        private static readonly Color32 Curb = MeshKit.C("#d5d2ca", 40);
-        private static readonly Color32 CurbSide = MeshKit.C("#8f8c85", 30);
-        private static readonly Color32 Grass = MeshKit.C("#5f8f3e", 20);
-        private static readonly Color32 GrassDark = MeshKit.C("#557f39", 20);
-        private static readonly Color32 Ground = MeshKit.C("#6e8a4a", 15);
+        private static readonly Color32 Pave = MeshKit.C("#9e998f", 30);
+        private static readonly Color32 PaveDark = MeshKit.C("#8b867d", 30);
+        private static readonly Color32 Curb = MeshKit.C("#bdb9b0", 40);
+        private static readonly Color32 CurbSide = MeshKit.C("#7d7a73", 30);
+        private static readonly Color32 Grass = MeshKit.C("#4a7631", 20);
+        private static readonly Color32 GrassDark = MeshKit.C("#426b2c", 20);
+        private static readonly Color32 Ground = MeshKit.C("#5a7340", 15);
         private static readonly Color32 SeaCol = MeshKit.C("#1f5e86", 235);
         private static readonly Color32 Stone = MeshKit.C("#bdb6a6", 30);
 
@@ -465,7 +465,7 @@ namespace Taksi.World
             const float h = CityLayout.CurbHeight;
             float sw = 3f;
             float x0 = b.X0 + sw, x1 = b.X1 - sw, z0 = b.Z0 + sw, z1 = b.Z1 - sw;
-            k.FlatRect("vc", x0, z0, x1, z1, h + 0.006f, MeshKit.C("#c7bfae", 30));
+            k.FlatRect("vc", x0, z0, x1, z1, h + 0.006f, MeshKit.C("#b3ab9b", 30));
             // desen
             for (float x = x0 + 4f; x < x1 - 2f; x += 8f)
                 k.FlatRect("vc", x, z0, x + 0.6f, z1, h + 0.01f, MeshKit.C("#a99f8c", 30));
@@ -638,12 +638,12 @@ namespace Taksi.World
                     if (Layout.CoastSide == 2)
                     {
                         var k = Chunk((b0 + b1) * 0.5f, (a + ae) * 0.5f);
-                        k.Box("vc", new Vector3(b0, -0.3f, a), new Vector3(b1, h, ae), MeshKit.C("#cfc4ad", 25), CurbSide);
+                        k.Box("vc", new Vector3(b0, -0.3f, a), new Vector3(b1, h, ae), MeshKit.C("#b9af9a", 25), CurbSide);
                     }
                     else
                     {
                         var k = Chunk((a + ae) * 0.5f, (b0 + b1) * 0.5f);
-                        k.Box("vc", new Vector3(a, -0.3f, b0), new Vector3(ae, h, b1), MeshKit.C("#cfc4ad", 25), CurbSide);
+                        k.Box("vc", new Vector3(a, -0.3f, b0), new Vector3(ae, h, b1), MeshKit.C("#b9af9a", 25), CurbSide);
                     }
                 }
                 if (Layout.CoastSide == 2) AddBox(new Vector3((b0 + b1) * 0.5f, -0.425f, (a0 + a1) * 0.5f), new Vector3(b1 - b0, 1.15f, a1 - a0), 0f, "Sahil");

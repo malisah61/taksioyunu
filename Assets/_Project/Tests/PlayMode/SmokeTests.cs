@@ -27,6 +27,10 @@ namespace Taksi.Tests
 
         private void Shot(Camera cam, string name, int w = 1280, int h = 720)
         {
+            // Kamera normalde LateUpdate'te araca yerleşir; eşyordam ondan önce çalıştığı için
+            // görüntüden önce kamerayı aracın şimdiki konumuna oturt (yoksa hızlı giderken geride kalır).
+            var gm = GameManager.Instance;
+            if (gm != null && gm.Rig != null && gm.Rig.enabled) gm.Rig.Snap();
             var rt = new RenderTexture(w, h, 24);
             var prev = cam.targetTexture;
             cam.targetTexture = rt;
@@ -97,12 +101,10 @@ namespace Taksi.Tests
                 gm.Rig.SetMode(CamMode.Cockpit);
                 yield return Frames(10);
                 Shot(cam, "04_kokpit");
-                gm.Rig.LookYaw = 140f;
-                gm.Rig.LookHeld = true;
+                gm.TestLookYaw = 150f;
                 yield return Frames(3);
                 Shot(cam, "05_kokpit_arka");
-                gm.Rig.LookHeld = false;
-                gm.Rig.LookYaw = 0f;
+                gm.TestLookYaw = float.NaN;
 
                 // yolcu al
                 gm.Rig.SetMode(CamMode.Chase);
@@ -116,9 +118,9 @@ namespace Taksi.Tests
                 yield return Frames(3);
                 Shot(cam, "06_yolcu_bekliyor");
                 float tb = Time.time;
-                gm.TestBrake = 1f;
-                while (Time.time - tb < 12f && gm.Passengers.Current != PassengerSystem.Phase.Riding) yield return null;
                 gm.TestBrake = 0f;
+                gm.TestThrottle = 0f;
+                while (Time.time - tb < 12f && gm.Passengers.Current != PassengerSystem.Phase.Riding) yield return null;
                 Debug.Log("[Duman] Yolcu durumu: " + gm.Passengers.Current + ", hedef: " + (gm.Passengers.Destination != null ? gm.Passengers.Destination.Name : "-"));
                 Assert.AreEqual(PassengerSystem.Phase.Riding, gm.Passengers.Current, "Yolcu binmedi");
                 yield return Frames(5);
@@ -126,6 +128,18 @@ namespace Taksi.Tests
                 gm.Rig.SetMode(CamMode.Cockpit);
                 yield return Frames(5);
                 Shot(cam, "08_yolculuk_kokpit");
+
+                // hedefe bırak: yolcu inmeli, para artmalı
+                float money0 = gm.Save.money;
+                gm.Rig.SetMode(CamMode.Chase);
+                Assert.IsTrue(gm.TestPlaceAtDestination(), "Yolculuğun hedefi yok");
+                float td = Time.time;
+                while (Time.time - td < 8f && gm.Passengers.Current == PassengerSystem.Phase.Riding) yield return null;
+                Debug.Log("[Duman] Varış sonrası durum: " + gm.Passengers.Current + ", para " + money0.ToString("0") + " -> " + gm.Save.money.ToString("0"));
+                Assert.AreNotEqual(PassengerSystem.Phase.Riding, gm.Passengers.Current, "Yolcu hedefte inmedi");
+                Assert.Greater(gm.Save.money, money0, "Yolculuktan para kazanılmadı");
+                yield return Frames(6);
+                Shot(cam, "08b_varis");
 
                 // gece
                 gm.TestSetTime(0.93f);

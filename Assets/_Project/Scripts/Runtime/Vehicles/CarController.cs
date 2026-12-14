@@ -17,6 +17,8 @@ namespace Taksi.Vehicles
 
         public float Throttle, Brake, Steer;
         public bool Handbrake;
+        /// <summary>Durunca FREN'e basılı tutmak geri vitese takar. Yolcu inip binerken kapalı.</summary>
+        public bool AllowReverse = true;
 
         public float ForwardSpeed { get; private set; }   // m/s, geri giderken negatif
         public float SpeedKmh => Mathf.Abs(ForwardSpeed) * 3.6f;
@@ -135,10 +137,10 @@ namespace Taksi.Vehicles
             // vites (ileri/geri)
             if (Gear >= 1)
             {
-                if (Brake > 0.1f && v < 0.7f && Throttle < 0.05f)
+                if (AllowReverse && Brake > 0.1f && v < 0.5f && Throttle < 0.05f)
                 {
                     _reverseTimer += dt;
-                    if (_reverseTimer > 0.25f) Gear = -1;
+                    if (_reverseTimer > 0.7f) Gear = -1;
                 }
                 else _reverseTimer = 0f;
             }

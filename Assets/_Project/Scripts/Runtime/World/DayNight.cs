@@ -59,7 +59,7 @@ namespace Taksi.World
 
             var sunCol = Color.Lerp(new Color(1f, 0.62f, 0.38f), new Color(1f, 0.96f, 0.9f), Mathf.Clamp01(elev * 2.5f));
             Sun.color = sunCol;
-            Sun.intensity = Mathf.Lerp(0.0f, 1.25f, day);
+            Sun.intensity = Mathf.Lerp(0.0f, 1.05f, day);
             Sun.shadowStrength = Mathf.Lerp(0f, 0.85f, day);
             if (elev < -0.05f)
             {
@@ -73,9 +73,9 @@ namespace Taksi.World
             Color skyDay = new Color(0.52f, 0.70f, 0.92f), skyNight = new Color(0.03f, 0.05f, 0.11f), skyDusk = new Color(0.95f, 0.55f, 0.35f);
             Color sky = Color.Lerp(skyNight, skyDay, day);
             sky = Color.Lerp(sky, skyDusk, dusk * 0.55f);
-            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.10f, 0.12f, 0.2f), new Color(0.62f, 0.70f, 0.82f), day);
-            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.08f, 0.08f, 0.12f), new Color(0.55f, 0.55f, 0.52f), day) + new Color(0.15f, 0.08f, 0.02f) * dusk;
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.04f, 0.04f, 0.05f), new Color(0.32f, 0.30f, 0.26f), day);
+            RenderSettings.ambientSkyColor = Color.Lerp(new Color(0.10f, 0.12f, 0.2f), new Color(0.50f, 0.57f, 0.68f), day);
+            RenderSettings.ambientEquatorColor = Color.Lerp(new Color(0.08f, 0.08f, 0.12f), new Color(0.44f, 0.44f, 0.42f), day) + new Color(0.15f, 0.08f, 0.02f) * dusk;
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(0.04f, 0.04f, 0.05f), new Color(0.25f, 0.24f, 0.21f), day);
             var fog = Color.Lerp(new Color(0.05f, 0.06f, 0.10f), new Color(0.70f, 0.78f, 0.86f), day);
             fog = Color.Lerp(fog, new Color(0.85f, 0.60f, 0.45f), dusk * 0.4f);
             RenderSettings.fogColor = fog;
