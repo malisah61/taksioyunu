@@ -35,6 +35,7 @@ namespace Taksi.People
         private readonly Quaternion[] _qa = new Quaternion[32];
         private readonly Quaternion[] _qb = new Quaternion[32];
         private int _skip;
+        private bool _force = true;
         private int _spine2 = -1;
         private static Camera _cam;
 
@@ -134,6 +135,7 @@ namespace Taksi.People
             _applied = p;
             PoseTime = 0f;
             OneShotDone = false;
+            _force = true;
         }
 
         private void LateUpdate()
@@ -152,17 +154,23 @@ namespace Taksi.People
                 _fade += dt / Mathf.Max(_fadeDur, 0.01f);
                 if (_fade >= 1f) { _fade = 1f; _prev = null; }
             }
-            // görünmüyorsa veya uzaktaysa her karede kemik yazma (CPU tasarrufu)
+            // görünmüyorsa veya uzaktaysa her karede kemik yazma (CPU tasarrufu); hareket değişince hemen yaz
             bool visible = _renderer == null || _renderer.isVisible;
-            if (!visible) return;
-            if (_cam == null) _cam = Camera.main;
-            if (_cam != null)
+            int every = 1;
+            if (!visible) every = 8;
+            else
             {
-                float d2 = (_cam.transform.position - transform.position).sqrMagnitude;
-                int every = d2 > 45f * 45f ? 3 : (d2 > 25f * 25f ? 2 : 1);
-                _skip++;
-                if (_fade >= 1f && _skip % every != 0) return;
+                if (_cam == null) _cam = Camera.main;
+                if (_cam != null)
+                {
+                    float d2 = (_cam.transform.position - transform.position).sqrMagnitude;
+                    every = d2 > 45f * 45f ? 3 : (d2 > 25f * 25f ? 2 : 1);
+                }
             }
+            if (_fade < 1f || _force) every = 1;
+            _skip++;
+            if (_skip % every != 0) return;
+            _force = false;
             Sample(dt, false);
         }
 

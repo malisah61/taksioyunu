@@ -1072,7 +1072,7 @@ def split_rear_door(m, interior, sp, body):
     z0, z1 = sp.door_rear1 + 0.004, sp.door_split - 0.004
     tops = lambda zz: np.array([body.top_at(float(v)) for v in zz])
     door = _split_tris(m, lambda c, n: (c[:, 0] > W * 0.28) & (c[:, 2] > z0) & (c[:, 2] < z1) & (c[:, 1] > 0.20)
-                       & (c[:, 1] < tops(c[:, 2]) - 0.075))
+                       & (c[:, 1] < tops(c[:, 2]) - 0.10))
     if not door.parts:
         return None
     allP = np.concatenate([p[0] for p in door.parts])
