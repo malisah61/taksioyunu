@@ -7,7 +7,7 @@ namespace Taksi.Core
     [Serializable]
     public sealed class SaveData
     {
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
 
         public int version = CurrentVersion;
         public float money = GameData.StartMoney;
@@ -18,6 +18,8 @@ namespace Taksi.Core
         public List<CarState> cars = new List<CarState>();
         public Stats stats = new Stats();
         public Settings settings = new Settings();
+        public Career career = new Career();
+        public int day = 1;                   // oyun günü (günlük görevler)
         public float timeOfDay = 0.30f;       // 0..1 (0.25 = sabah 06:00 sonrası)
         public bool tutorialDone;
 
@@ -105,6 +107,9 @@ namespace Taksi.Core
             if (d.cars == null) d.cars = new List<CarState>();
             if (d.stats == null) d.stats = new Stats();
             if (d.settings == null) d.settings = new Settings();
+            if (d.career == null) d.career = new Career();
+            d.career.Fix();
+            if (d.day < 1) d.day = 1;
             if (!d.ownedCars.Contains("serce")) d.ownedCars.Insert(0, "serce");
             if (!d.unlockedCities.Contains("trabzon")) d.unlockedCities.Insert(0, "trabzon");
             if (!d.ownedCars.Contains(d.currentCar)) d.currentCar = d.ownedCars[0];

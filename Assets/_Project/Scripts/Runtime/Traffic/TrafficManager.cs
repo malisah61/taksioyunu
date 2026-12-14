@@ -69,7 +69,8 @@ namespace Taksi.Traffic
             {
                 var c = _cars[i];
                 float d = (c.Position - pp).sqrMagnitude;
-                if (d > 240f * 240f || c.StuckTime > 25f) Respawn(c, pp);
+                // görünürken asla yok olmasın: yalnızca uzakta ya da görüş dışında takılıysa geri dönüştür
+                if (d > 240f * 240f || (c.StuckTime > 20f && !c.Visible)) Respawn(c, pp);
             }
             if (_cars.Count < _target) Spawn(pp);
             if (_honkCooldown > 0f) _honkCooldown -= Time.deltaTime;
@@ -94,8 +95,9 @@ namespace Taksi.Traffic
             rb.isKinematic = true;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             var col = go.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, dims.y * 0.55f, 0f);
-            col.size = new Vector3(dims.x - 0.05f, dims.y * 0.8f, dims.z - 0.05f);
+            // alt kenar taksinin alt kutusuyla aynı yükseklikte: kutular birbirinin altına girip aracı kaldırmasın
+            col.center = new Vector3(0f, (0.32f + dims.y * 0.92f) * 0.5f, 0f);
+            col.size = new Vector3(dims.x - 0.05f, dims.y * 0.92f - 0.32f, dims.z - 0.05f);
             var car = go.AddComponent<TrafficCar>();
             car.BodyRenderer = br;
             car.Wheels = wheels;
@@ -127,16 +129,34 @@ namespace Taksi.Traffic
                 bool blocked = false;
                 foreach (var o in _cars) if (o != c && (o.Position - p).sqrMagnitude < 100f) { blocked = true; break; }
                 if (blocked) continue;
+                if (d < 170f && InView(p)) continue;   // gözün önünde birden belirmesin
                 c.Place(eid, from, lane, t);
                 return;
             }
         }
 
-        /// <summary>Aracın önündeki en yakın engelin (araç/oyuncu) mesafesi.</summary>
+        private Camera _viewCam;
+
+        private bool InView(Vector3 p)
+        {
+            if (_viewCam == null) _viewCam = Camera.main;
+            if (_viewCam == null) return false;
+            Vector3 v = _viewCam.WorldToViewportPoint(p + Vector3.up);
+            return v.z > 0f && v.x > -0.15f && v.x < 1.15f && v.y > -0.15f && v.y < 1.15f;
+        }
+
+        /// <summary>
+        /// Aracın önündeki en yakın engelin (araç/oyuncu) mesafesi. Kilitlenme olmasın diye:
+        /// karşıdan gelen ve kavşak dışında bekleyen (ışıkta duran) araçlar dönen aracı durdurmaz;
+        /// kavşaktaki iki araçtan önce giren geçiş hakkına sahiptir; uzun süre takılan dönen araç yoluna devam eder.
+        /// </summary>
         public float GapAhead(TrafficCar me, float range)
         {
             Vector3 p = me.Position, f = me.Forward;
+            Vector3 right = new Vector3(f.z, 0f, -f.x);
             float best = range;
+            bool meIn = me.InIntersection;
+            if (meIn && me.StuckTime > 5f) return range;    // kavşakta kilitlendiyse (hayalet gibi) geç, trafik açılsın
             for (int i = 0; i < _cars.Count; i++)
             {
                 var o = _cars[i];
@@ -144,9 +164,14 @@ namespace Taksi.Traffic
                 Vector3 d = o.Position - p;
                 float along = Vector3.Dot(d, f);
                 if (along <= 0f || along > best + me.Length) continue;
-                float side = Vector3.Dot(d, new Vector3(f.z, 0f, -f.x));
-                if (Mathf.Abs(side) > 1.9f) continue;
-                float g = along - (me.Length + o.Length) * 0.5f;
+                float side = Vector3.Dot(d, right);
+                float cross = Mathf.Abs(Vector3.Dot(o.Forward, right));     // 1 = bana dik
+                if (Mathf.Abs(side) > 1.0f + 0.9f + cross * o.Length * 0.5f) continue;
+                float dirDot = Vector3.Dot(o.Forward, f);
+                if (dirDot < -0.5f && !o.InIntersection && !meIn) continue;                 // karşı şerit
+                if (meIn && !o.InIntersection && o.Speed < 0.6f && dirDot < 0.3f) continue; // ışıkta bekleyen
+                if (meIn && o.InIntersection && o.EnterTime > me.EnterTime) continue;      // sonra giren bana yol verir
+                float g = along - (me.Length + o.Length * (1f - cross * 0.5f)) * 0.5f;
                 if (g < best) best = Mathf.Max(0f, g);
             }
             if (_player != null)

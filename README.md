@@ -71,4 +71,5 @@ ci/CoreTests/        Core'u Unity lisansı olmadan derleyen/test eden .NET proje
 
 ## Lisanslar ve teşekkür
 - Kod: bu depo. Şehir modellerinin bir kısmı: [Kenney](https://kenney.nl) — Starter Kit City Builder (CC0).
+- İnsanlar ve hareketleri: [Quaternius](https://quaternius.com) — Universal Base Characters ve Universal Animation Library (CC0). Kaynaklar: `Tools/baker/kaynak/quaternius/`.
 - `.claude/skills`: awesome-gamedev-agent-skills (Apache-2.0), `.claude/agents`: Claude-Code-Game-Studios (MIT).

@@ -114,7 +114,7 @@ namespace Taksi
         {
             EnsureLoaded("cars");
             EnsureLoaded("city");
-            EnsureLoaded("people");
+            Taksi.People.HumanLibrary.EnsureLoaded();
         }
 
         private static void Index(byte[] data)

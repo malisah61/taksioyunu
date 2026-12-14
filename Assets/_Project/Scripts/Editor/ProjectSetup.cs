@@ -17,7 +17,7 @@ namespace Taksi.EditorTools
         public const string ScenePath = "Assets/_Project/Scenes/Main.unity";
         public const string AppId = "com.malisah61.taksiustasi";
         private const string ColormapPath = "Assets/_Project/Resources/Taksi/Textures/kenney_colormap.png";
-        private static readonly string[] Shaders = { "Taksi/Lit", "Taksi/Additive", "Taksi/Unlit", "Standard" };
+        private static readonly string[] Shaders = { "Taksi/Lit", "Taksi/Additive", "Taksi/Unlit", "Taksi/Person", "Taksi/Glass", "Taksi/PostFx", "Standard" };
 
         static ProjectSetup()
         {

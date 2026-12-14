@@ -1,5 +1,31 @@
 # Proje durumu
 
+## v0.2 — Gerçek insanlar, kapı açıp binme, şoför kariyeri (2026-12-14)
+
+### Tamamlanan
+- **Gerçekçi insanlar**: Quaternius'un CC0 "Universal Base Characters" gövdeleri (tek parça deri, eklem yok,
+  dokulu yüz, gerçek gözler, saç) + "Universal Animation Library" hareket klipleri (yürüme, koşma, el sallama,
+  oturma/kalkma, sürüş, konuşma, kapı açma...). `Tools/baker/humans.py` klipleri bu iskelete aktarır (retarget),
+  4 kemik ağırlıklı yumuşak deformasyon, kısa/uzun kollu kıyafet (kalınlıklı kol/paça), kişiye özel ten/saç/kıyafet
+  renkleri. Klipler arası yumuşak geçiş, yürüyüşte ayak kaymasın diye hız eşleme, uzaktakiler seyrek güncellenir.
+- **Binme/inme**: yolcu kapıya yürür, kapıyı açar (kapı menteşede döner, ayrı model), sırtını koltuğa verip oturur,
+  bacaklarını içeri alır, kapı kapanır ("küt" sesi). İnerken tersi; aynı kişi binasına yürür.
+- **Taksinin camı yarı saydam**: içerideki şoför (direksiyonda) ve yolcu dışarıdan görünür; yolcu araç koltuğuna göre
+  ayarlanmış oturuşla (ayaklar taban döşemesinde) oturur, konuşurken el-kol hareketi yapar.
+- **Konuşma sesleri**: yolcu repliklerinde metnin ünlülerini izleyen sentez konuşma (kişiye göre sabit ses tonu).
+- **Simülasyon RPG**: şoför seviyesi/tecrübe, 5 yetenek (Sohbet, Yol Bilgisi, Ekonomik Sürüş, Dayanıklılık, Usta Şoför),
+  yorgunluk (garajda DİNLEN), günlük görevler (oyun günü değişince yenilenir), kırmızı ışık cezası + ceza puanı,
+  yolcu sohbetleri (3 cevap seçeneği, memnuniyeti etkiler). Garajda yeni "ŞOFÖR" sekmesi.
+- **Trafik düzeltmeleri**: kavşakta karşılıklı kilitlenme giderildi (önce giren geçer, ışıkta bekleyen dönen aracı
+  durdurmaz, kilitlenen araç geçer) → yeşilde trafik akıyor; görünür araçlar artık yok olmuyor/gözün önünde
+  belirmiyor; çarpışmada taksinin havaya fırlaması giderildi (çarpıştırıcı hizası + sınırlı itme).
+- **Görüntü**: sinematik ton eşleme (ACES), renk ayarı, vinyet; yüksek kalitede gece parlaması (bloom).
+
+### Bilinen eksikler
+- İnsan modelleri ~9-11 bin köşe: yaya sayısı kaliteye göre 6/12/18. Uzak mesafe için LOD yok (sıradaki iş).
+- Trafik araçlarında sürücü yok; yayalar karşıdan karşıya geçmiyor.
+- Kapı yalnızca sağ arka (yolcu kapısı) açılıyor.
+
 ## v0.1 — İlk oynanabilir sürüm (2026-12-14)
 
 ### Tamamlanan

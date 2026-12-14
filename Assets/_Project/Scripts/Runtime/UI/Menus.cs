@@ -108,22 +108,69 @@ namespace Taksi.UI
         }
 
         // ------------------------------------------------------------------ garaj
+        public Action<SkillId> SkillAction;
+        public Action RestAction;
+
         public void Garage(SaveData d, int tab, Action<string> buyOrSelectCar, Action<UpgradeId> upgrade, Action<string> city, Action onClose)
         {
             var c = Modal("TAKSİ GARAJI", new Vector2(1760f, 960f), true, onClose);
-            string[] tabs = { "ARAÇLAR", "YÜKSELTMELER", "İLLER" };
-            for (int i = 0; i < 3; i++)
+            string[] tabs = { "ARAÇLAR", "YÜKSELTMELER", "İLLER", "ŞOFÖR" };
+            for (int i = 0; i < tabs.Length; i++)
             {
                 int k = i;
-                Btn(c, tabs[i], new Vector2(0f, 1f), new Vector2(i * 330f + 170f, -10f), new Vector2(310f, 76f), i == tab ? Pal.Yellow : Pal.Button, i == tab ? Pal.Ink : Pal.Text,
-                    () => Garage(d, k, buyOrSelectCar, upgrade, city, onClose), 30);
+                Btn(c, tabs[i], new Vector2(0f, 1f), new Vector2(i * 300f + 155f, -10f), new Vector2(285f, 76f), i == tab ? Pal.Yellow : Pal.Button, i == tab ? Pal.Ink : Pal.Text,
+                    () => Garage(d, k, buyOrSelectCar, upgrade, city, onClose), 28);
             }
             var money = UIKit.Rect("Para", c, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0f, -10f), new Vector2(500f, 76f));
             UIKit.Label(money, "Bakiye: " + Economy.Money(d.money), 36, Pal.Yellow, TextAnchor.MiddleRight, FontStyle.Bold);
             var body = UIKit.Rect("Liste", c, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -60f), new Vector2(0f, -120f));
             if (tab == 0) CarsTab(body, d, buyOrSelectCar);
             else if (tab == 1) UpgradesTab(body, d, upgrade);
-            else CitiesTab(body, d, city);
+            else if (tab == 2) CitiesTab(body, d, city);
+            else DriverTab(body, d);
+        }
+
+        private void DriverTab(RectTransform body, SaveData d)
+        {
+            var c = d.career;
+            int need = CareerLogic.XpToNext(c.level);
+            Txt(body, "Seviye " + c.level + "   Tecrübe " + c.xp + "/" + need + "   Yetenek puanı: <color=#FFD21A>" + c.skillPoints + "</color>"
+                + "   Ceza puanı: " + c.penaltyPoints, new Vector2(0f, 0.9f), new Vector2(0.62f, 1f), 30, Pal.Text, TextAnchor.MiddleLeft);
+            // yetenekler
+            for (int i = 0; i < CareerLogic.Skills.Length; i++)
+            {
+                var sd = CareerLogic.Skills[i];
+                int lv = c.Skill(sd.Id);
+                float y0 = 0.86f - (i + 1) * 0.125f;
+                var row = UIKit.Rect(sd.Name, body, new Vector2(0f, y0), new Vector2(0.62f, y0 + 0.115f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                UIKit.Panel(row, Pal.PanelLight);
+                Txt(row, sd.Name, new Vector2(0.02f, 0f), new Vector2(0.3f, 1f), 30, Pal.Yellow, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Txt(row, sd.Desc, new Vector2(0.3f, 0f), new Vector2(0.72f, 1f), 22, Pal.TextDim, TextAnchor.MiddleLeft);
+                string pips = "";
+                for (int k = 0; k < SkillDef.MaxLevel; k++) pips += k < lv ? "<color=#FFD21A>■</color>" : "<color=#444444>■</color>";
+                Txt(row, pips, new Vector2(0.72f, 0f), new Vector2(0.84f, 1f), 26, Pal.Text, TextAnchor.MiddleLeft);
+                var id = sd.Id;
+                bool can = c.skillPoints > 0 && lv < SkillDef.MaxLevel;
+                var b = Btn(row, lv >= SkillDef.MaxLevel ? "MAKS" : "+1", new Vector2(1f, 0.5f), new Vector2(-62f, 0f), new Vector2(110f, 60f),
+                    can ? Pal.Green : new Color(0.3f, 0.3f, 0.33f), Pal.Text, () => { if (SkillAction != null) SkillAction(id); }, 30);
+                b.interactable = can;
+            }
+            // günlük görevler + dinlenme
+            var side = UIKit.Rect("Görevler", body, new Vector2(0.64f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            UIKit.Panel(side, Pal.PanelLight);
+            Txt(side, "GÜNLÜK GÖREVLER (Gün " + d.day + ")", new Vector2(0.04f, 0.88f), new Vector2(0.96f, 0.98f), 28, Pal.Yellow, TextAnchor.MiddleLeft, FontStyle.Bold);
+            for (int i = 0; i < c.missions.Count && i < 3; i++)
+            {
+                var m = c.missions[i];
+                float y1 = 0.86f - i * 0.17f;
+                Txt(side, (m.done ? "<color=#48C774>√</color> " : "• ") + CareerLogic.MissionText(m) + "\n<size=22><color=#AAAAAA>"
+                    + CareerLogic.ProgressText(m) + "   Ödül: " + Economy.Money(m.reward) + " + " + m.xp + " XP</color></size>",
+                    new Vector2(0.04f, y1 - 0.15f), new Vector2(0.96f, y1), 25, m.done ? Pal.TextDim : Pal.Text, TextAnchor.UpperLeft);
+            }
+            int fat = Mathf.RoundToInt(c.fatigue);
+            Txt(side, "Yorgunluk: %" + fat + (fat >= 75 ? "  <color=#FF6B5A>(çok yorgun!)</color>" : ""), new Vector2(0.04f, 0.2f), new Vector2(0.96f, 0.3f), 26, Pal.Text, TextAnchor.MiddleLeft);
+            Btn(side, "DİNLEN (çay molası, 2 saat)", new Vector2(0.5f, 0f), new Vector2(0f, 70f), new Vector2(540f, 80f), fat > 5 ? Pal.Green : Pal.Button, Pal.Text,
+                () => { if (RestAction != null) RestAction(); }, 26);
         }
 
         private void CarsTab(RectTransform body, SaveData d, Action<string> act)

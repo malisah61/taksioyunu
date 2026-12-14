@@ -128,7 +128,19 @@ namespace Taksi.Tests
                 float tb = Time.time;
                 gm.TestBrake = 0f;
                 gm.TestThrottle = 0f;
-                while (Time.time - tb < 12f && gm.Passengers.Current != PassengerSystem.Phase.Riding) yield return null;
+                bool doorShot = false;
+                while (Time.time - tb < 14f && gm.Passengers.Current != PassengerSystem.Phase.Riding)
+                {
+                    // biniş sırasında kapı açıkken bir kare (yolcu oturuyor)
+                    if (!doorShot && gm.Visuals != null && gm.Visuals.RearDoorOpen > 0.85f)
+                    {
+                        doorShot = true;
+                        yield return Frames(8);
+                        Shot(cam, "06b_kapi_acik_biniyor");
+                    }
+                    yield return null;
+                }
+                Debug.Log("[Duman] Kapı açıldı mı: " + doorShot);
                 Debug.Log("[Duman] Yolcu durumu: " + gm.Passengers.Current + ", hedef: " + (gm.Passengers.Destination != null ? gm.Passengers.Destination.Name : "-"));
                 Assert.AreEqual(PassengerSystem.Phase.Riding, gm.Passengers.Current, "Yolcu binmedi");
                 yield return Frames(5);
@@ -148,6 +160,9 @@ namespace Taksi.Tests
                 Assert.Greater(gm.Save.money, money0, "Yolculuktan para kazanılmadı");
                 yield return Frames(6);
                 Shot(cam, "08b_varis");
+                float ta = Time.time;
+                while (Time.time - ta < 2.6f) yield return null;
+                Shot(cam, "08c_yolcu_indi");
                 // özet paneli ve konuşma balonu kaybolsun (gerçek zamanla 4,5 sn)
                 float tw = Time.realtimeSinceStartup;
                 while (Time.realtimeSinceStartup - tw < 5f) yield return null;
@@ -194,7 +209,23 @@ namespace Taksi.Tests
                 gm.TestOpenGarage(2);
                 yield return Frames(3);
                 Shot(cam, "13c_garaj_iller");
+                gm.TestOpenGarage(3);
+                yield return Frames(3);
+                Shot(cam, "13d_garaj_sofor");
                 gm.TestCloseMenus();
+                // yakın çekim: bir insanın yüzü ve vücudu
+                var person = Object.FindAnyObjectByType<Taksi.People.Person>();
+                if (person != null)
+                {
+                    gm.Rig.enabled = false;
+                    Vector3 pp = person.transform.position;
+                    Vector3 fwd = person.transform.forward;
+                    cam.transform.position = pp + fwd * 2.3f + Vector3.up * 1.45f + person.transform.right * 0.4f;
+                    cam.transform.LookAt(pp + Vector3.up * 1.05f);
+                    yield return Frames(3);
+                    Shot(cam, "15_insan_yakin");
+                    gm.Rig.enabled = true;
+                }
 
                 // tüm iller kuruluyor mu?
                 string[] cities = { "antalya", "izmir", "ankara", "istanbul" };

@@ -1,4 +1,5 @@
 using Taksi.Core;
+using Taksi.People;
 using Taksi.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -73,6 +74,36 @@ namespace Taksi.Vehicles
                 irr.shadowCastingMode = ShadowCastingMode.Off;
                 vis.InteriorRoot = ir.transform;
                 BuildCockpit(vis, ir.transform, interior, gpsTexture, quality);
+
+                // sürücü (oyuncunun şoförü): direksiyonda, sürüş hareketi
+                if (interior.HasAnchor("cam_driver"))
+                {
+                    var drv = PersonFactory.Build(61, root.transform, false, 0, 1);
+                    drv.name = "Şoför";
+                    drv.PlayNow(PersonPose.Drive);
+                    Vector3 eye = interior.GetAnchor("cam_driver").Pos;
+                    Vector3 head = root.transform.InverseTransformPoint(drv.BoneWorld("Head"));
+                    // baş kemiği gözün ~10 cm altında, biraz arkasında
+                    drv.transform.localPosition = (eye - new Vector3(0f, 0.10f, 0.05f)) - head;
+                    drv.transform.localRotation = Quaternion.identity;
+                    foreach (var t in drv.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layers.Interior;
+                    drv.SetShadows(quality > 0);
+                    vis.Driver = drv;
+                }
+            }
+
+            // sağ arka kapı (yolcu iner-biner)
+            if (ModelLibrary.Has("door_" + def.Id) && body.HasAnchor("door_RR_hinge"))
+            {
+                var dm = ModelLibrary.Get("door_" + def.Id);
+                var dgo = new GameObject("KapıSağArka");
+                dgo.transform.SetParent(root.transform, false);
+                dgo.transform.localPosition = body.GetAnchor("door_RR_hinge").Pos;
+                dgo.AddComponent<MeshFilter>().sharedMesh = dm.Mesh;
+                var dr = dgo.AddComponent<MeshRenderer>();
+                dr.sharedMaterials = dm.Materials();
+                vis.RearDoor = dgo.transform;
+                vis.RearDoorRenderer = dr;
             }
 
             // farlar: gece spot ışığı + yerde parıltı
@@ -109,6 +140,7 @@ namespace Taksi.Vehicles
             vis.Init(car);
             var audio = root.AddComponent<CarAudio>();
             audio.Init(car);
+            vis.DoorSlam += () => audio.PlayOneShot(ProcAudio.Door, 0.75f);
             deformer.ApplySavedDamage(state.damage, def.Id.GetHashCode());
             return car;
         }

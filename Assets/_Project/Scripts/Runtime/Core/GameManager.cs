@@ -94,6 +94,12 @@ namespace Taksi
             _rig = camGo.AddComponent<CameraRig>();
             _rig.Init(_cam);
             _dn.SetCamera(_cam);
+            // görsel kalite: orta ve üstünde sinematik ton eşleme + vinyet, yüksekte gece parlaması (bloom)
+            if (Save.settings.quality >= 1)
+            {
+                var fx = camGo.AddComponent<PostFx>();
+                fx.Bloom = Save.settings.quality >= 2;
+            }
 
             _ambient = gameObject.AddComponent<AudioSource>();
             _ambient.clip = ProcAudio.City;
@@ -123,6 +129,28 @@ namespace Taksi
 
             _ps.RideFinished += OnRideFinished;
             _ps.Speech += (who, text) => _hud.Say(who, text);
+            _ps.ChatStarted += topic => _hud.ShowChoices(topic.Options, i => _ps.AnswerChat(i));
+            CareerLogic.EnsureMissions(Save.career, Save.day);
+            _menus.SkillAction = id =>
+            {
+                string msg;
+                CareerLogic.BuySkill(Save.career, id, out msg);
+                _hud.Toast(msg);
+                ApplyCareer();
+                PersistNow();
+                OpenGarage(3);
+            };
+            _menus.RestAction = () =>
+            {
+                CareerLogic.Rest(Save.career);
+                float before = _dn.Time01;
+                _dn.Time01 = Mathf.Repeat(_dn.Time01 + 2f / 24f, 1f);
+                if (_dn.Time01 < before) NewDay();
+                _dn.Apply();
+                _hud.Toast("Çayını içtin, dinlendin. Yorgunluk sıfırlandı.");
+                PersistNow();
+                OpenGarage(3);
+            };
             _controls.CameraPressed += () => { _rig.Cycle(); Save.settings.camera = (int)_rig.Mode; };
             _controls.LightsPressed += ToggleLights;
             _controls.PausePressed += OpenPause;
@@ -224,6 +252,7 @@ namespace Taksi
             _rig.SetMode((CamMode)Mathf.Clamp(Save.settings.camera, 0, 3));
             float comfort = def.Comfort + 0.08f * cs.Level(UpgradeId.Comfort);
             _ps.SetCar(_car, _vis, _audio, interior, comfort);
+            ApplyCareer();
             _map.SetTarget(_car.transform);
             if (_traffic != null) _traffic.SetPlayer(_car.transform, _car);
             if (_peds != null) _peds.SetPlayer(_car.transform);
@@ -241,6 +270,7 @@ namespace Taksi
         public CityWorld World => _world;
         public Minimap Map => _map;
         public DayNight Clock => _dn;
+        public CarVisuals Visuals => _vis;
 
         /// <summary>Testler için: menüyü kapat, oyunu başlat (kayıt dosyasına dokunmadan).</summary>
         public void TestBeginPlay()
@@ -523,6 +553,8 @@ namespace Taksi
             UpdateWarnings(dt);
             _map.Zoom = _hud.BigMap ? 220f : (_car.SpeedKmh > 60f ? 130f : 105f);
 
+            UpdateCareer(dt);
+            CheckRedLight(dt);
             Save.timeOfDay = _dn.Time01;
             Save.stats.distanceKm = Save.stats.distanceKm + Mathf.Abs(_car.ForwardSpeed) * dt / 1000f;
             _saveTimer += dt;
@@ -679,9 +711,33 @@ namespace Taksi
 
         private void OnRideFinished(RideResult r, RideState ride)
         {
-            _lastTotal = r.Total;
+            _hud.HideChoices();
+            var cr = Save.career;
+            // şoför yetenekleri: taksimetre ve bahşiş bonusu
+            float skillBonus = r.Aborted ? 0f : r.Fare * (CareerLogic.FareMultiplier(cr) - 1f) + r.Tip * (CareerLogic.TipMultiplier(cr) - 1f);
+            skillBonus = Mathf.Round(skillBonus);
+            _lastTotal = r.Total + skillBonus;
             _lastAborted = r.Aborted;
-            Save.money += r.Total;
+            Save.money += r.Total + skillBonus;
+            var sum = new RideSummary
+            {
+                Meters = ride.Meters, Stars = r.Stars, Aborted = r.Aborted, Type = ride.Type,
+                OnTime = r.Bonus > 0f, Earned = r.Total + skillBonus, Clean = ride.Crashes == 0 && !_ps.Violated
+            };
+            int xp = CareerLogic.RideXp(sum);
+            int levels = CareerLogic.AddXp(cr, xp);
+            foreach (var m in CareerLogic.OnRide(cr, sum))
+            {
+                Save.money += m.reward;
+                levels += CareerLogic.AddXp(cr, m.xp);
+                _hud.Toast("Görev tamam: " + CareerLogic.MissionText(m) + "  +" + Economy.Money(m.reward) + " +" + m.xp + " XP");
+            }
+            if (levels > 0)
+            {
+                _hud.Big("SEVİYE " + cr.level + "!", 2.5f);
+                _hud.Toast("Seviye atladın! Garaj > ŞOFÖR'den yetenek seç (" + cr.skillPoints + " puan).");
+                if (_audio != null) _audio.PlayOneShot(ProcAudio.Cash, 0.6f);
+            }
             var st = Save.stats;
             st.rides++;
             st.earned += r.Total;
@@ -690,10 +746,100 @@ namespace Taksi
             if (r.Total > st.bestFare) st.bestFare = r.Total;
             string text = r.Aborted
                 ? "Yolcu yarı yolda indi!\nÜcretin yarısı: " + Economy.Money(r.Fare)
-                : (ride.Fare < Economy.MinFare * ride.CityMultiplier ? "Ücret (indi-bindi): " : "Ücret: ") + Economy.Money(r.Fare) + "\nBahşiş: " + Economy.Money(r.Tip) + (r.Bonus > 0 ? "\nZamanında bonus: " + Economy.Money(r.Bonus) : "") + "\n<b>Toplam: " + Economy.Money(r.Total) + "</b>";
+                : (ride.Fare < Economy.MinFare * ride.CityMultiplier ? "Ücret (indi-bindi): " : "Ücret: ") + Economy.Money(r.Fare) + "\nBahşiş: " + Economy.Money(r.Tip) + (r.Bonus > 0 ? "\nZamanında bonus: " + Economy.Money(r.Bonus) : "")
+                  + (skillBonus > 0 ? "\nŞoför yetenekleri: +" + Economy.Money(skillBonus) : "") + "\n<b>Toplam: " + Economy.Money(r.Total + skillBonus) + "</b>\n+" + xp + " XP";
             _hud.Summary(text);
             _hud.SetStars(r.Stars);
             PersistNow();
+        }
+
+        // ------------------------------------------------------------------ şoför kariyeri (simülasyon RPG)
+        private float _careerHudT, _tiredWarnT, _fineCooldown;
+        private int _lastNode = -1;
+        private float _lastClock;
+
+        /// <summary>Yetenekleri araca ve yolcu sistemine uygula.</summary>
+        private void ApplyCareer()
+        {
+            var c = Save.career;
+            if (_car != null)
+            {
+                _car.FuelUseMultiplier = CareerLogic.FuelMultiplier(c);
+                _car.DamageMultiplier = CareerLogic.DamageMultiplier(c);
+            }
+            if (_ps != null) _ps.ChatSkill = c.Skill(SkillId.Sohbet);
+        }
+
+        private void NewDay()
+        {
+            Save.day++;
+            if (CareerLogic.EnsureMissions(Save.career, Save.day))
+                _hud.Toast("Yeni gün (Gün " + Save.day + ")! Günlük görevler yenilendi: Garaj > ŞOFÖR");
+        }
+
+        private void UpdateCareer(float dt)
+        {
+            var c = Save.career;
+            // gün dönümü
+            if (_dn.Time01 < _lastClock - 0.5f) NewDay();
+            _lastClock = _dn.Time01;
+            CareerLogic.TickFatigue(c, dt, _car.SpeedKmh > 3f);
+            _ps.MoodDrain = CareerLogic.FatigueMoodPenalty(c);
+            if (CareerLogic.Tired(c))
+            {
+                _tiredWarnT -= dt;
+                if (_tiredWarnT <= 0f)
+                {
+                    _tiredWarnT = 75f;
+                    _hud.Toast("Çok yorgunsun! Yolcular huzursuz. Garajda DİNLEN.");
+                }
+            }
+            _careerHudT -= dt;
+            if (_careerHudT <= 0f && _hud.Career != null)
+            {
+                _careerHudT = 0.5f;
+                int fat = Mathf.RoundToInt(c.fatigue);
+                string fc = fat >= 75 ? "#FF6B5A" : (fat >= 50 ? "#FFC24B" : "#BBBBBB");
+                _hud.Career.text = "Şoför Sv." + c.level + "  " + c.xp + "/" + CareerLogic.XpToNext(c.level) + " XP"
+                    + (c.skillPoints > 0 ? "  <color=#FFD21A>+" + c.skillPoints + "</color>" : "")
+                    + "   <color=" + fc + ">Yorgunluk %" + fat + "</color>";
+            }
+        }
+
+        /// <summary>Kırmızı ışıkta kavşağa girersen ceza (ve yolcu tepkisi).</summary>
+        private void CheckRedLight(float dt)
+        {
+            if (_fineCooldown > 0f) _fineCooldown -= dt;
+            var g = _world != null && _world.Layout != null ? _world.Layout.Graph : null;
+            var lights = _world != null ? _world.Lights : null;
+            if (g == null || lights == null || _car == null) return;
+            Vector3 p = _car.transform.position;
+            int inside = -1;
+            for (int i = 0; i < g.Nodes.Count; i++)
+            {
+                var n = g.Nodes[i];
+                if (Mathf.Abs(p.x - n.Pos.x) < n.HalfX && Mathf.Abs(p.z - n.Pos.y) < n.HalfZ) { inside = i; break; }
+            }
+            if (inside >= 0 && inside != _lastNode && _fineCooldown <= 0f && _car.SpeedKmh > 15f && _car.Gear >= 0)
+            {
+                var node = g.Nodes[inside];
+                if (lights.HasLight(node.Id))
+                {
+                    Vector3 v = _car.Body.linearVelocity;
+                    bool alongX = Mathf.Abs(v.x) > Mathf.Abs(v.z);
+                    if (lights.State(node.Id, alongX) == 2)
+                    {
+                        float fine = CareerLogic.RedLightFine(_world.Def.FareMultiplier);
+                        CareerLogic.ApplyFine(Save, fine, 10);
+                        _fineCooldown = 6f;
+                        _hud.Big("KIRMIZI IŞIK!", 1.8f);
+                        _hud.Toast("Trafik cezası: " + Economy.Money(fine) + " (+10 ceza puanı)");
+                        if (_audio != null) _audio.PlayOneShot(ProcAudio.Beep, 0.8f);
+                        _ps.OnViolation(18f, "Kırmızıda geçtiniz! Dikkatli olun lütfen!");
+                    }
+                }
+            }
+            _lastNode = inside;
         }
 
         private void OnCrash(float dv, Vector3 point)

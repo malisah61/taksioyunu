@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import car as C        # noqa: E402
 import city as B       # noqa: E402
-import people as H     # noqa: E402
+import humans as HU    # noqa: E402
 from mb import write_library   # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
@@ -38,6 +38,9 @@ def bake_cars():
         d['body'].name = 'taxi_' + t
         d['interior'].name = 'interior_' + t
         meshes += [d['body'], d['interior']]
+        if d.get('door') is not None:
+            d['door'].name = 'door_' + t
+            meshes.append(d['door'])
     sw = C.steering_wheel(); sw.name = 'steering_wheel'
     nd = C.needle(); nd.name = 'needle'
     meshes += [sw, nd]
@@ -92,8 +95,11 @@ def bake_city(kenney_dir):
     return meshes
 
 
-def bake_people():
-    return [H.pedestrian(0), H.pedestrian(1)]
+def bake_humans():
+    """Quaternius CC0 bodies + animations -> humans.bytes and the two people atlases."""
+    tex = os.path.join(OUT, 'Textures')
+    os.makedirs(tex, exist_ok=True)
+    return HU.bake(os.path.join(OUT, 'humans.bytes'), os.path.join(tex, 'people_atlas.png'))
 
 
 def main():
@@ -102,7 +108,10 @@ def main():
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     t0 = time.time()
-    for name, fn in (('cars', bake_cars), ('city', lambda: bake_city(a.kenney)), ('people', bake_people)):
+    rep = bake_humans()
+    print('humans: ' + ', '.join(f'{k} {v[0]} verts/{v[1]} tris' for k, v in rep.items() if k != 'clips')
+          + f'; {len(rep["clips"])} clips  ({time.time() - t0:.1f}s)')
+    for name, fn in (('cars', bake_cars), ('city', lambda: bake_city(a.kenney))):
         meshes = fn()
         n = write_library(os.path.join(OUT, name + '.bytes'), meshes)
         verts = sum(m.vcount() for m in meshes)

@@ -14,6 +14,8 @@ namespace Taksi.Vehicles
         public CarDef Def { get; private set; }
         public CarState State { get; private set; }
         public Rigidbody Body { get; private set; }
+        /// <summary>Şoför yeteneklerinden: yakıt ve hasar çarpanları.</summary>
+        public float FuelUseMultiplier = 1f, DamageMultiplier = 1f;
 
         public float Throttle, Brake, Steer;
         public bool Handbrake;
@@ -60,6 +62,8 @@ namespace Taksi.Vehicles
             Body.collisionDetectionMode = CollisionDetectionMode.Continuous;
             Body.maxAngularVelocity = 10f;
             Body.centerOfMass = new Vector3(0f, 0.42f, 0.05f);
+            // çarpışmada iç içe geçme düzeltmesi yumuşak olsun (araç havaya fırlamasın)
+            Body.maxDepenetrationVelocity = 1.5f;
 
             string[] names = { "wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR" };
             var wheelModel = ModelLibrary.Get("wheel_" + def.Id);
@@ -123,8 +127,32 @@ namespace Taksi.Vehicles
 
         private float DamageFactor => State == null ? 1f : 1f - 0.45f * Mathf.Clamp01((State.damage - 0.4f) / 0.6f);
 
+        private float _kinContact;
+
+        /// <summary>Kinematik trafik aracıyla temas sonrası dikey fırlamayı ve takla dönmeyi bastır.</summary>
+        private void ClampAfterContacts(float dt)
+        {
+            if (_kinContact > 0f) _kinContact -= dt;
+            var v = Body.linearVelocity;
+            float maxUp = _kinContact > 0f ? 0.8f : 4f;
+            if (v.y > maxUp) { v.y = maxUp; Body.linearVelocity = v; }
+            if (_kinContact > 0f)
+            {
+                var w = transform.InverseTransformDirection(Body.angularVelocity);
+                w.x = Mathf.Clamp(w.x, -0.8f, 0.8f);
+                w.z = Mathf.Clamp(w.z, -0.8f, 0.8f);
+                Body.angularVelocity = transform.TransformDirection(w);
+            }
+        }
+
+        private void OnCollisionStay(Collision c)
+        {
+            if (c.rigidbody != null && c.rigidbody.isKinematic) _kinContact = 0.35f;
+        }
+
         private void FixedUpdate()
         {
+            if (Body != null) ClampAfterContacts(Time.fixedDeltaTime);
             if (Def == null) return;
             float dt = Time.fixedDeltaTime;
             Vector3 vel = Body.linearVelocity;
@@ -247,7 +275,7 @@ namespace Taksi.Vehicles
             {
                 float lPerM = Def.FuelPer100Km / 100000f;
                 float use = lPerM * Mathf.Abs(v) * dt * (0.55f + 0.9f * drive) + (Def.Electric ? 0f : 0.00012f * dt);
-                State.fuel = Mathf.Max(0f, State.fuel - use);
+                State.fuel = Mathf.Max(0f, State.fuel - use * FuelUseMultiplier);
             }
 
             // kayma (ses/iz)
@@ -302,13 +330,14 @@ namespace Taksi.Vehicles
         private void OnCollisionEnter(Collision c)
         {
             if (Body == null) return;
+            if (c.rigidbody != null && c.rigidbody.isKinematic) _kinContact = 0.35f;
             float dv = c.impulse.magnitude / Body.mass;
             if (dv < 1.2f || _crashCooldown > 0f) return;
             _crashCooldown = 0.25f;
             Vector3 point = c.contactCount > 0 ? c.GetContact(0).point : transform.position;
             if (State != null && dv > 2f)
             {
-                float k = 0.011f * (1f - 0.06f * State.Level(UpgradeId.Suspension));
+                float k = 0.011f * (1f - 0.06f * State.Level(UpgradeId.Suspension)) * DamageMultiplier;
                 State.damage = Mathf.Clamp01(State.damage + (dv - 1.5f) * k);
             }
             if (_deformer != null && dv > 2.5f)

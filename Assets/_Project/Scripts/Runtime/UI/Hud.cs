@@ -8,7 +8,12 @@ namespace Taksi.UI
     /// <summary>Ekran göstergeleri: para, yakıt, hasar, saat, iş paneli, hız, mini harita, konuşma balonu, bildirimler.</summary>
     public sealed class Hud : MonoBehaviour
     {
-        public Text Money, City, Clock, Speed, Gear, JobTitle, JobLine, Meter, SpeechWho, SpeechText, Center;
+        public Text Money, City, Clock, Speed, Gear, JobTitle, JobLine, Meter, SpeechWho, SpeechText, Center, Career;
+        public RectTransform ChoicePanel;
+        private readonly Button[] _choices = new Button[3];
+        private readonly Text[] _choiceTexts = new Text[3];
+        private System.Action<int> _onChoice;
+        private float _choiceT;
         public Image FuelFill, DamageFill, MoodFill;
         public RawImage MapImage;
         public RectTransform JobPanel, SpeechPanel, SummaryPanel, MapRoot;
@@ -44,6 +49,23 @@ namespace Taksi.UI
             h.DamageFill = UIKit.Bar(db, new Color(0.9f, 0.25f, 0.2f), out back);
             var dl = UIKit.Rect("HasarEtiket", mp, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 8f), new Vector2(110f, 34f));
             UIKit.Label(dl, "HASAR", 22, Pal.TextDim, TextAnchor.MiddleLeft, FontStyle.Bold);
+
+            // şoför: seviye, tecrübe, yorgunluk (para panelinin altında)
+            var cr = UIKit.Rect("Şoför", root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(140f, -204f), new Vector2(430f, 40f));
+            UIKit.Panel(cr, Pal.Panel, null, false);
+            var crt = UIKit.Rect("ŞoförYazı", cr, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, 0f));
+            h.Career = UIKit.Label(crt, "", 22, Pal.Text, TextAnchor.MiddleLeft);
+
+            // yolcu sohbeti: 3 cevap düğmesi (konuşma balonunun altında)
+            h.ChoicePanel = UIKit.Rect("Cevaplar", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-60f, -292f), new Vector2(760f, 220f));
+            for (int i = 0; i < 3; i++)
+            {
+                int k = i;
+                var br = UIKit.Rect("Cevap" + i, h.ChoicePanel, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -i * 74f), new Vector2(0f, 66f));
+                h._choices[i] = UIKit.Button(br, "", 26, new Color(0.13f, 0.15f, 0.19f, 0.95f), Pal.Text, () => h.Choose(k));
+                h._choiceTexts[i] = h._choices[i].GetComponentInChildren<Text>();
+            }
+            h.ChoicePanel.gameObject.SetActive(false);
 
             // üst orta: iş paneli
             h.JobPanel = UIKit.Rect("İş", root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-60f, -20f), new Vector2(760f, 150f));
@@ -127,6 +149,34 @@ namespace Taksi.UI
             _speechT = 4.5f;
         }
 
+        /// <summary>Cevap seçenekleri göster (süre dolarsa -1 ile çağrılır).</summary>
+        public void ShowChoices(string[] options, System.Action<int> onChoice, float seconds = 12f)
+        {
+            _onChoice = onChoice;
+            _choiceT = seconds;
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = options != null && i < options.Length;
+                _choices[i].gameObject.SetActive(on);
+                if (on) _choiceTexts[i].text = (i + 1) + ") " + options[i];
+            }
+            ChoicePanel.gameObject.SetActive(true);
+        }
+
+        public void HideChoices()
+        {
+            _onChoice = null;
+            _choiceT = 0f;
+            if (ChoicePanel != null) ChoicePanel.gameObject.SetActive(false);
+        }
+
+        private void Choose(int i)
+        {
+            var cb = _onChoice;
+            HideChoices();
+            if (cb != null) cb(i);
+        }
+
         public void Toast(string text)
         {
             if (_toasts.Count < 4) _toasts.Enqueue(text);
@@ -148,6 +198,11 @@ namespace Taksi.UI
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
+            if (_choiceT > 0f)
+            {
+                _choiceT -= Time.unscaledDeltaTime;
+                if (_choiceT <= 0f) Choose(-1);
+            }
             if (_speechT > 0f)
             {
                 _speechT -= dt;

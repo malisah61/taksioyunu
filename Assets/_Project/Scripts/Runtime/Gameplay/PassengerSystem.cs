@@ -46,6 +46,13 @@ namespace Taksi.Gameplay
         private Person _seated;
         private Person _walker;
         private Vector3 _walkTarget;
+        // biniş / iniş adımları (kapı açma, oturma, bacakları içeri alma...)
+        private int _stage, _wStage;
+        private float _stageT, _wStageT, _talkT;
+        private Vector3 _fromPos;
+        private Quaternion _fromRot;
+        private Person _mover;
+        private float _moverWalk = 1.25f;
         private float _phaseTimer, _routeTimer, _speechCooldown;
         private GameObject _destBeam;
         private float _comfort;
@@ -53,6 +60,46 @@ namespace Taksi.Gameplay
         private float _speedComplainT;
 
         public bool HasPassenger => Current == Phase.Riding;
+
+        // --- simülasyon / RPG bağlantıları (GameManager doldurur)
+        /// <summary>Yolcu sohbet açtı: cevap seçenekleri gösterilmeli.</summary>
+        public event Action<ChatTopic> ChatStarted;
+        /// <summary>Sohbet yeteneği seviyesi (olumlu cevapların etkisi artar).</summary>
+        public int ChatSkill;
+        /// <summary>Yorgunluktan saniyede ek memnuniyet kaybı (0 = yok).</summary>
+        public float MoodDrain;
+        /// <summary>Bu yolculukta kural ihlali oldu mu (temiz yolculuk görevi için).</summary>
+        public bool Violated { get; private set; }
+        private ChatTopic _chat;
+        private float _chatT = 25f;
+
+        /// <summary>Şoför cevabı (−1 = cevap vermedi).</summary>
+        public void AnswerChat(int i)
+        {
+            var t = _chat;
+            _chat = null;
+            if (t == null || Ride == null || Current != Phase.Riding) return;
+            if (i < 0 || i >= t.Options.Length)
+            {
+                Ride.Mood = Mathf.Max(0f, Ride.Mood - 4f);
+                return;
+            }
+            float d = t.Mood[i];
+            if (d > 0f) d *= 1f + 0.1f * ChatSkill;
+            Ride.Mood = Mathf.Clamp(Ride.Mood + d, 0f, 100f);
+            _speechCooldown = 0f;
+            Say(Ride.PassengerName, t.Replies[i]);
+        }
+
+        /// <summary>Trafik kuralı ihlali (ör. kırmızı ışık): yolcu tepki verir.</summary>
+        public void OnViolation(float moodPenalty, string line)
+        {
+            Violated = true;
+            if (Ride == null || Current != Phase.Riding) return;
+            Ride.Mood = Mathf.Max(0f, Ride.Mood - moodPenalty);
+            _speechCooldown = 0f;
+            Say(Ride.PassengerName, line);
+        }
 
         public void Init(CityWorld world)
         {
@@ -108,6 +155,14 @@ namespace Taksi.Gameplay
                 case Phase.Boarding: UpdateBoarding(dt); break;
                 case Phase.Riding: UpdateRiding(dt); break;
                 case Phase.Alighting: UpdateAlighting(dt); break;
+            }
+            // inen yolcu, taksi yeni iş ararken de binasına yürümeye devam eder
+            if (Current != Phase.Alighting && _walker != null) UpdateAlighting(dt);
+            // konuşan yolcu el-kol hareketiyle konuşur
+            if (_talkT > 0f)
+            {
+                _talkT -= dt;
+                if (_seated != null) _seated.Pose = _talkT > 0f ? PersonPose.CarSitTalk : PersonPose.CarSit;
             }
             // işaretleri canlandır
             float t = Time.time;
@@ -206,58 +261,159 @@ namespace Taksi.Gameplay
             Boarding = w;
             Current = Phase.Boarding;
             _phaseTimer = 0f;
+            _stage = 0;
+            _stageT = 0f;
             w.P.Pose = PersonPose.Walk;
             if (w.Marker != null) w.Marker.SetActive(false);
             _vis.Hazard = true;
         }
 
+        // --- taksiye göre yerler (aracın yerel uzayı)
+        private Vector3 StandLocal()
+        {
+            var body = ModelLibrary.Get("taxi_" + _car.Def.Id);
+            if (body != null && body.HasAnchor("door_RR_stand")) return body.GetAnchor("door_RR_stand").Pos;
+            if (body != null && body.HasAnchor("door_R")) return body.GetAnchor("door_R").Pos - new Vector3(0.15f, 0f, 0f);
+            return new Vector3(1.3f, 0f, -0.5f);
+        }
+
+        private Vector3 SeatAnchor() => _interior != null && _interior.HasAnchor("seat_rear_R") ? _interior.GetAnchor("seat_rear_R").Pos : new Vector3(0.4f, 0.6f, -0.9f);
+
+        /// <summary>
+        /// Oturan kişinin kök konumu: kalça koltuğun ~12 cm üstüne gelsin. Oturma klibinde kalça kökün gerisinde
+        /// durur (ayaklar önde); kenarda dışarı dönükken (90°) bu fark kapıya doğru döner, ayaklar dışarıda kalır.
+        /// </summary>
+        private Vector3 SeatRootLocal(Person p, bool edge)
+        {
+            Vector3 seat = SeatAnchor();
+            Vector3 hip = p != null ? p.ClipHip(PersonPose.Sit, false) : new Vector3(0f, 0.5f, -0.35f);
+            Vector3 target = new Vector3(seat.x + (edge ? 0.26f : 0f), seat.y + 0.12f, seat.z + 0.04f);
+            Quaternion rot = edge ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
+            return target - rot * hip;
+        }
+
+        private float GroundLocalY(Vector3 local)
+        {
+            Vector3 w = _car.transform.TransformPoint(local);
+            w.y = Ground(w);
+            return _car.transform.InverseTransformPoint(w).y;
+        }
+
+        private static float Ease(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
+
         private void UpdateBoarding(float dt)
         {
             var w = Boarding;
             _phaseTimer += dt;
-            if (w == null || w.P == null) { Current = Phase.Searching; return; }
-            Vector3 door = DoorWorld();
-            Vector3 p = w.P.transform.position;
-            if (Vector3.Distance(p, door) > 16f || _car.SpeedKmh > 12f)
+            _stageT += dt;
+            if (w == null || w.P == null) { Current = Phase.Searching; _vis.RearDoorTarget = 0f; return; }
+            var person = w.P;
+            Transform ct = _car.transform;
+            if (_stage <= 1)
             {
-                // taksi gitti: yolcu yerine dönsün
-                w.P.Pose = PersonPose.Wave;
-                Boarding = null;
-                Current = Phase.Searching;
-                _vis.Hazard = false;
-                Say(w.Name, "Hey! Beni almayacak mısın?");
+                Vector3 stand = ct.TransformPoint(StandLocal());
+                stand.y = Ground(stand);
+                if (Vector3.Distance(person.transform.position, stand) > 16f || _car.SpeedKmh > 12f)
+                {
+                    // taksi gitti: yolcu yerine dönsün
+                    person.Pose = PersonPose.Wave;
+                    Boarding = null;
+                    Current = Phase.Searching;
+                    _vis.Hazard = false;
+                    _vis.RearDoorTarget = 0f;
+                    Say(w.Name, "Hey! Beni almayacak mısın?");
+                    return;
+                }
+                if (_stage == 0)
+                {
+                    // kapıya yürü
+                    Vector3 p = person.transform.position;
+                    Vector3 to = stand - p;
+                    to.y = 0f;
+                    if (to.magnitude < 0.12f || _stageT > 9f)
+                    {
+                        person.transform.position = stand;
+                        _stage = 1; _stageT = 0f;
+                        person.Play(PersonPose.Interact, 0.2f, true);
+                        _fromRot = person.transform.rotation;
+                        return;
+                    }
+                    float sp = Mathf.Lerp(0.7f, 1.35f, Mathf.Clamp01(to.magnitude / 1.5f));
+                    person.WalkSpeed = sp;
+                    Vector3 np = p + to.normalized * Mathf.Min(to.magnitude, sp * dt);
+                    np.y = Ground(np);
+                    person.transform.position = np;
+                    person.transform.rotation = Quaternion.Slerp(person.transform.rotation, Quaternion.LookRotation(to.normalized, Vector3.up), 10f * dt);
+                    return;
+                }
+                // 1: arabaya dön, kapı kolunu çek, kapı açılsın
+                Quaternion face = Quaternion.LookRotation(-ct.right, Vector3.up);
+                person.transform.rotation = Quaternion.Slerp(_fromRot, face, Ease(_stageT / 0.35f));
+                if (_stageT > 0.45f && _vis.RearDoorTarget < 0.5f)
+                {
+                    _vis.RearDoorTarget = 1f;
+                    if (_audio != null) _audio.PlayOneShot(ProcAudio.DoorOpen, 0.6f);
+                }
+                if (_stageT > 1.15f)
+                {
+                    // arabaya bağlan; sırtını koltuğa ver, otur
+                    person.transform.SetParent(ct, true);
+                    _fromPos = person.transform.localPosition;
+                    _fromRot = person.transform.localRotation;
+                    _stage = 2; _stageT = 0f;
+                    person.Play(PersonPose.SitEnter, 0.25f, true);
+                    foreach (var t in person.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layers.Interior;
+                }
                 return;
             }
-            Vector3 to = door - p;
-            to.y = 0f;
-            if (to.magnitude < 0.6f || _phaseTimer > 6f)
+            if (_car.SpeedKmh > 12f) { FinishBoarding(w); return; }   // sürücü acele etti: hemen otursun
+            if (_stage == 2)
             {
-                WaitingList.Remove(w);
-                if (w.Marker != null) Destroy(w.Marker);
-                Destroy(w.P.gameObject);
-                Boarding = null;
-                BeginRide(w);
+                // sırtı arabaya dönük oturuş: kapı açıklığından koltuk kenarına
+                float len = Mathf.Max(person.ClipLength(PersonPose.SitEnter), 0.5f);
+                float k = Ease(_stageT / len);
+                Vector3 edge = SeatRootLocal(person, true);
+                Vector3 from = new Vector3(_fromPos.x, GroundLocalY(_fromPos), _fromPos.z);
+                person.transform.localPosition = Vector3.Lerp(from, edge, k);
+                person.transform.localRotation = Quaternion.Slerp(_fromRot, Quaternion.Euler(0f, 90f, 0f), Ease(_stageT / 0.4f));
+                if (_stageT >= len) { _stage = 3; _stageT = 0f; person.Play(PersonPose.CarSit, 0.7f); }
                 return;
             }
-            w.P.transform.position = p + to.normalized * Mathf.Min(to.magnitude, 1.6f * dt);
-            w.P.transform.position = new Vector3(w.P.transform.position.x, Mathf.Max(0f, Ground(w.P.transform.position)), w.P.transform.position.z);
-            w.P.transform.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
+            if (_stage == 3)
+            {
+                // bacakları içeri al, öne dön, koltuğa kay
+                float k = Ease(_stageT / 0.7f);
+                person.transform.localPosition = Vector3.Lerp(SeatRootLocal(person, true), SeatRootLocal(person, false), k);
+                person.transform.localRotation = Quaternion.Slerp(Quaternion.Euler(0f, 90f, 0f), Quaternion.identity, k);
+                if (_stageT > 0.55f) _vis.RearDoorTarget = 0f;
+                if (_stageT >= 0.9f) FinishBoarding(w);
+            }
+        }
+
+        private void FinishBoarding(Waiting w)
+        {
+            var person = w.P;
+            WaitingList.Remove(w);
+            if (w.Marker != null) Destroy(w.Marker);
+            Boarding = null;
+            _vis.RearDoorTarget = 0f;
+            if (_seated != null && _seated != person) Destroy(_seated.gameObject);
+            _seated = person;
+            SeatPassenger();
+            BeginRide(w);
         }
 
         private float Ground(Vector3 p) => _world.OnSidewalk(p) ? CityLayout.CurbHeight : 0f;
 
         private Vector3 DoorWorld()
         {
-            var body = ModelLibrary.Get("taxi_" + _car.Def.Id);
-            Vector3 local = body != null && body.HasAnchor("door_R") ? body.GetAnchor("door_R").Pos : new Vector3(1.5f, 0f, -0.4f);
-            var w = _car.transform.TransformPoint(local);
+            var w = _car.transform.TransformPoint(StandLocal());
             w.y = 0f;
             return w;
         }
 
         private void BeginRide(Waiting w)
         {
-            if (_audio != null) _audio.PlayOneShot(ProcAudio.Door, 0.8f);
             // hedef seç: rota 300 m - şehir çapı
             var layout = _world.Layout;
             Vector3 cp = _car.transform.position;
@@ -288,9 +444,12 @@ namespace Taksi.Gameplay
             };
             Ride.ExpectedSeconds = w.Type == PassengerType.Hurry ? RideMath.ExpectedSeconds(bestLen) : 0f;
             Current = Phase.Riding;
+            Violated = false;
+            _chat = null;
+            _chatT = UnityEngine.Random.Range(14f, 26f);
             _vis.Hazard = false;
             _vis.SignLit = false;
-            SpawnSeated(w);
+            if (_seated == null) SpawnSeated(w);
             RecomputeRoute();
             if (_destBeam != null) Destroy(_destBeam);
             _destBeam = Markers.Beam(transform, new Color(0.2f, 1f, 0.55f), 42f, 2.6f);
@@ -309,10 +468,9 @@ namespace Taksi.Gameplay
         {
             if (_seated == null || _car == null) return;
             _seated.transform.SetParent(_car.transform, false);
-            Vector3 seat = _interior != null && _interior.HasAnchor("seat_rear_R") ? _interior.GetAnchor("seat_rear_R").Pos : new Vector3(0.4f, 0.6f, -0.9f);
-            _seated.transform.localPosition = seat + new Vector3(0f, -0.82f, 0.02f);
+            _seated.transform.localPosition = SeatRootLocal(_seated, false);
             _seated.transform.localRotation = Quaternion.identity;
-            _seated.Pose = PersonPose.Sit;
+            _seated.Pose = PersonPose.CarSit;
             foreach (var t in _seated.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layers.Interior;
         }
 
@@ -325,6 +483,16 @@ namespace Taksi.Gameplay
             bool sidewalk = _world.OnSidewalk(cp) && _car.SpeedKmh > 3f;
             float before = Ride.Mood;
             Ride.Tick(dt, Mathf.Abs(_car.ForwardSpeed), limit, _car.Accel, sidewalk);
+            if (MoodDrain > 0f) Ride.Mood = Mathf.Max(0f, Ride.Mood - MoodDrain * 0.6f * dt);
+            _chatT -= dt;
+            if (_chatT <= 0f && _chat == null && Ride.Mood > 20f)
+            {
+                _chatT = UnityEngine.Random.Range(40f, 70f);
+                _chat = Chats.Pick(UnityEngine.Random.Range(0, 100000));
+                _speechCooldown = 0f;
+                Say(Ride.PassengerName, _chat.Line);
+                if (ChatStarted != null) ChatStarted(_chat);
+            }
             if (Ride.Mood < before - 0.01f && _car.SpeedKmh * 1f > limit * 3.6f + 15f)
             {
                 _speedComplainT += dt;
@@ -371,17 +539,23 @@ namespace Taksi.Gameplay
             _vis.SignLit = true;
             _vis.SetTaximeter(Economy.Money2(result.Fare));
             if (_destBeam != null) Destroy(_destBeam);
-            // yolcu kapıdan iner, binaya yürür
-            if (_seated != null) Destroy(_seated.gameObject);
+            // yolcu kapıyı açar, bacaklarını dışarı alır, kalkar ve binaya yürür (aynı kişi)
+            if (_walker != null) Destroy(_walker.gameObject);
+            _walker = _seated;
             _seated = null;
-            _walker = PersonFactory.Build(_seed++, transform, ride.Type == PassengerType.Elderly);
-            Vector3 door = DoorWorld();
-            _walker.transform.position = new Vector3(door.x, 0f, door.z);
-            _walkTarget = Destination != null ? P3(Destination.Door, CityLayout.CurbHeight) : door + _car.transform.right * 5f;
-            _walker.Pose = PersonPose.Walk;
+            if (_walker == null)
+            {
+                _walker = PersonFactory.Build(_seed++, _car.transform, ride.Type == PassengerType.Elderly);
+                _walker.transform.localPosition = SeatRootLocal(_walker, false);
+                _walker.Pose = PersonPose.Sit;
+            }
+            _walkTarget = Destination != null ? P3(Destination.Door, CityLayout.CurbHeight) : DoorWorld() + _car.transform.right * 5f;
+            _wStage = 0;
+            _wStageT = 0f;
+            _vis.RearDoorTarget = 1f;
             if (_audio != null)
             {
-                _audio.PlayOneShot(ProcAudio.Door, 0.8f);
+                _audio.PlayOneShot(ProcAudio.DoorOpen, 0.6f);
                 if (!aborted) _audio.PlayOneShot(ProcAudio.Cash, 0.9f);
             }
             if (!aborted) Say(ride.PassengerName, ThanksLine(result.Stars));
@@ -395,30 +569,90 @@ namespace Taksi.Gameplay
         private void UpdateAlighting(float dt)
         {
             _phaseTimer += dt;
-            if (_walker != null)
+            _wStageT += dt;
+            var p = _walker;
+            if (p == null)
             {
-                Vector3 p = _walker.transform.position;
-                Vector3 to = _walkTarget - p;
-                to.y = 0f;
-                if (to.magnitude > 0.3f)
-                {
-                    Vector3 np = p + to.normalized * Mathf.Min(to.magnitude, 1.5f * dt);
-                    np.y = Ground(np);
-                    _walker.transform.position = np;
-                    _walker.transform.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
-                }
-                if (_phaseTimer > 1.2f && _vis != null) _vis.Hazard = false;
-                if (_phaseTimer > 5f || to.magnitude < 0.5f)
-                {
-                    Destroy(_walker.gameObject);
-                    _walker = null;
-                }
+                _vis.RearDoorTarget = 0f;
+                if (_phaseTimer > 0.6f) { _vis.Hazard = false; _vis.SetTaximeter("BOŞ"); Current = Phase.Searching; }
+                return;
             }
-            if (_phaseTimer > 1.2f)
+            Transform ct = _car.transform;
+            bool inCar = p.transform.parent == ct;
+            if (inCar && _car.SpeedKmh > 6f && _wStage < 3)
             {
-                _vis.Hazard = false;
-                _vis.SetTaximeter("BOŞ");
-                Current = Phase.Searching;
+                // taksi kalktı: yolcu hemen dışarıda olsun
+                p.transform.SetParent(transform, true);
+                Vector3 st = ct.TransformPoint(StandLocal());
+                st.y = Ground(st);
+                p.transform.position = st;
+                p.Play(PersonPose.Walk, 0.2f);
+                _wStage = 3; _wStageT = 0f;
+                _vis.RearDoorTarget = 0f;
+                return;
+            }
+            switch (_wStage)
+            {
+                case 0:   // kapı açılıyor
+                    if (_wStageT > 0.55f) { _wStage = 1; _wStageT = 0f; p.Play(PersonPose.Sit, 0.6f); }
+                    break;
+                case 1:   // dışarı dön, koltuk kenarına kay
+                {
+                    float k = Ease(_wStageT / 0.6f);
+                    p.transform.localPosition = Vector3.Lerp(SeatRootLocal(p, false), SeatRootLocal(p, true), k);
+                    p.transform.localRotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(0f, 90f, 0f), k);
+                    if (_wStageT >= 0.65f)
+                    {
+                        _wStage = 2; _wStageT = 0f;
+                        _fromPos = p.transform.localPosition;
+                        p.Play(PersonPose.SitExit, 0.2f, true);
+                    }
+                    break;
+                }
+                case 2:   // kalk ve kapı açıklığından dışarı çık
+                {
+                    float len = Mathf.Max(p.ClipLength(PersonPose.SitExit), 0.5f);
+                    float k = Ease(_wStageT / len);
+                    Vector3 stand = StandLocal();
+                    stand.y = GroundLocalY(stand);
+                    p.transform.localPosition = Vector3.Lerp(_fromPos, stand, k);
+                    if (_wStageT >= len)
+                    {
+                        p.transform.SetParent(transform, true);
+                        foreach (var t in p.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 0;
+                        _wStage = 3; _wStageT = 0f;
+                        _vis.RearDoorTarget = 0f;
+                        p.Play(PersonPose.Walk, 0.3f);
+                        _fromRot = p.transform.rotation;
+                    }
+                    break;
+                }
+                default:  // kapı kapandı; binaya yürü
+                {
+                    Vector3 pos = p.transform.position;
+                    Vector3 to = _walkTarget - pos;
+                    to.y = 0f;
+                    if (to.magnitude > 0.3f)
+                    {
+                        p.WalkSpeed = 1.3f;
+                        Vector3 np = pos + to.normalized * Mathf.Min(to.magnitude, 1.3f * dt);
+                        np.y = Ground(np);
+                        p.transform.position = np;
+                        p.transform.rotation = Quaternion.Slerp(p.transform.rotation, Quaternion.LookRotation(to.normalized, Vector3.up), 6f * dt);
+                    }
+                    if (_wStageT > 0.6f && Current == Phase.Alighting)
+                    {
+                        _vis.Hazard = false;
+                        _vis.SetTaximeter("BOŞ");
+                        Current = Phase.Searching;
+                    }
+                    if (_wStageT > 9f || to.magnitude < 0.5f)
+                    {
+                        Destroy(p.gameObject);
+                        _walker = null;
+                    }
+                    break;
+                }
             }
         }
 
@@ -434,6 +668,8 @@ namespace Taksi.Gameplay
             if (_speechCooldown > 0f) return;
             _speechCooldown = 3.5f;
             if (Speech != null) Speech(who, text);
+            if (Current == Phase.Riding && _seated != null) _talkT = Mathf.Clamp(text.Length * 0.06f, 1.5f, 4f);
+            if (_audio != null) _audio.Speak(who, text, _seated != null ? _seated.Female : (Boarding != null && Boarding.P != null && Boarding.P.Female));
         }
 
         // ----------------------------------------------------------------- replikler

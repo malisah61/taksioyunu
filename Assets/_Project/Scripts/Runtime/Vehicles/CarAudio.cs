@@ -6,7 +6,9 @@ namespace Taksi.Vehicles
     public sealed class CarAudio : MonoBehaviour
     {
         private CarController _car;
-        private AudioSource _engine, _skid, _horn, _fx;
+        private AudioSource _engine, _skid, _horn, _fx, _voice;
+        private AudioClip _voiceClip;
+        public static float VoiceVolume = 0.75f;
         public bool HornHeld;
         public static float MasterVolume = 0.8f;
 
@@ -17,6 +19,7 @@ namespace Taksi.Vehicles
             _skid = Make(ProcAudio.Skid, true, 0f);
             _horn = Make(ProcAudio.Horn, true, 0f);
             _fx = Make(null, false, 1f);
+            _voice = Make(null, false, 1f);
             _engine.Play();
             _skid.Play();
         }
@@ -31,6 +34,24 @@ namespace Taksi.Vehicles
             s.playOnAwake = false;
             s.dopplerLevel = 0f;
             return s;
+        }
+
+        /// <summary>Yolcu konuşması: metne göre sentezlenmiş ses (kişiye göre ses tonu sabit).</summary>
+        public void Speak(string who, string text, bool female)
+        {
+            if (_voice == null || VoiceVolume <= 0.01f) return;
+            _voice.Stop();
+            if (_voiceClip != null) Destroy(_voiceClip);
+            int seed = string.IsNullOrEmpty(who) ? 7 : who.GetHashCode();
+            _voiceClip = ProcAudio.Voice(text, female, seed);
+            _voice.clip = _voiceClip;
+            _voice.volume = VoiceVolume * MasterVolume;
+            _voice.Play();
+        }
+
+        private void OnDestroy()
+        {
+            if (_voiceClip != null) Destroy(_voiceClip);
         }
 
         public void PlayOneShot(AudioClip c, float vol = 1f)

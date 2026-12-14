@@ -1034,6 +1034,69 @@ def needle():
 
 
 # ----------------------------------------------------------------------------- assemble
+def _glass_material(m):
+    """Player taxis: window glass gets its own (transparent) material so people inside are visible."""
+    gc = np.array(GLASS.col)
+    for part in m.parts:
+        Cc = part[3]
+        if len(Cc) and np.allclose(Cc[0, :3], gc, atol=0.02) and abs(Cc[0, 3] - GLASS.smooth) < 0.02:
+            part[7] = 'glass'
+
+
+def _split_tris(m, pred):
+    """Move triangles whose (centroid, mean normal) satisfy pred out of m into a new Mesh (vertices copied)."""
+    out = Mesh('part')
+    keep = []
+    for part in m.parts:
+        P, N, UV, Cc, E, E2, I, mat = part
+        T = np.asarray(I).reshape(-1, 3)
+        if len(T) == 0:
+            keep.append(part); continue
+        sel = pred(P[T].mean(1), N[T].mean(1))
+        if not sel.any():
+            keep.append(part); continue
+        Tm, Tk = T[sel], T[~sel]
+        used = np.unique(Tm)
+        remap = -np.ones(len(P), int); remap[used] = np.arange(len(used))
+        out.parts.append([P[used], N[used], UV[used], Cc[used], E[used], E2[used], remap[Tm].reshape(-1), mat])
+        if len(Tk):
+            keep.append([P, N, UV, Cc, E, E2, Tk.reshape(-1), mat])
+    m.parts = keep
+    return out
+
+
+def split_rear_door(m, interior, sp, body):
+    """Right rear door as its own mesh (hinged at the B pillar) + an inner trim panel; the matching interior
+    door trim is removed so the opening shows the cabin."""
+    W = sp.W
+    z0, z1 = sp.door_rear1 + 0.004, sp.door_split - 0.004
+    tops = lambda zz: np.array([body.top_at(float(v)) for v in zz])
+    door = _split_tris(m, lambda c, n: (c[:, 0] > W * 0.28) & (c[:, 2] > z0) & (c[:, 2] < z1) & (c[:, 1] > 0.20)
+                       & (c[:, 1] < tops(c[:, 2]) - 0.075))
+    if not door.parts:
+        return None
+    allP = np.concatenate([p[0] for p in door.parts])
+    hinge = np.array([allP[:, 0].max() - 0.03, 0.0, sp.door_split - 0.01])
+    inner = []
+    for P, N, UV, Cc, E, E2, I, mat in door.parts:
+        if mat == 'glass':
+            continue
+        T = np.asarray(I).reshape(-1, 3)
+        n = len(P)
+        Cin = np.tile(np.array([*DASH.col, DASH.smooth]), (n, 1))
+        inner.append([P - N * 0.045, -N, UV.copy(), Cin, np.zeros((n, 4)), np.zeros((n, 4)), T[:, ::-1].reshape(-1), 'vc'])
+    door.parts.extend(inner)
+    for part in door.parts:
+        part[0] = part[0] - hinge
+    door.name = 'door'
+    m.anchor('door_RR_hinge', tuple(hinge))
+    m.anchor('door_RR_stand', (W / 2 + 0.42, 0.0, (sp.door_rear1 + sp.door_split) / 2 - 0.05), (0, -90, 0))
+    if interior is not None:
+        _split_tris(interior, lambda c, n: (c[:, 0] > W / 2 - 0.24) & (c[:, 2] > z0 - 0.01) & (c[:, 2] < z1 + 0.01)
+                    & (c[:, 1] > sp.sill + 0.02) & (c[:, 1] < sp.belt[0] + 0.12))
+    return door
+
+
 def build_car(ptype, taxi=False, plate_code='', with_interior=False, lod=0):
     sp = SPECS[ptype]
     body = Body(sp, lod)
@@ -1064,6 +1127,9 @@ def build_car(ptype, taxi=False, plate_code='', with_interior=False, lod=0):
     out = dict(body=m, spec=sp, bodyobj=body)
     if with_interior:
         out['interior'] = cockpit(sp, body)
+        if taxi and lod == 0:
+            _glass_material(m)
+            out['door'] = split_rear_door(m, out['interior'], sp, body)
     wm = wheel_mesh(sp.R, 0.21 if sp.R < 0.33 else 0.235, sp.wheel, 28 if lod == 0 else 16)
     wm.name = 'wheel_' + ptype
     out['wheel'] = wm

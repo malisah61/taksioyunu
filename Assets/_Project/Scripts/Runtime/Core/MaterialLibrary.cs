@@ -5,7 +5,7 @@ namespace Taksi
     /// <summary>Paylaşılan malzemeler. Shader.Find yerine Resources'tan yüklenir (build'de güvenli).</summary>
     public static class MaterialLibrary
     {
-        private static Material _vertex, _atlas, _additive, _lampPool, _unlit, _fallback, _sea;
+        private static Material _vertex, _atlas, _additive, _lampPool, _unlit, _fallback, _sea, _glass;
         private static Shader _lit, _add, _unl;
 
         public static readonly int PaintColorId = Shader.PropertyToID("_PaintColor");
@@ -137,11 +137,24 @@ namespace Taksi
             return m;
         }
 
+        /// <summary>Oyuncu taksisinin yarı saydam camı (içerideki insanlar görünür).</summary>
+        public static Material Glass
+        {
+            get
+            {
+                if (_glass != null) return _glass;
+                var s = Resources.Load<Shader>("Taksi/Shaders/TaksiGlass");
+                _glass = s != null ? new Material(s) { name = "TK_Glass" } : Vertex;
+                return _glass;
+            }
+        }
+
         public static Material ForSlot(string slot)
         {
             switch (slot)
             {
                 case "atlas": return Atlas;
+                case "glass": return Glass;
                 default: return Vertex;
             }
         }

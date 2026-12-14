@@ -247,6 +247,7 @@ namespace Taksi.Traffic
                 prev = p;
             }
             _turning = true;
+            EnterTime = Time.time;
             _lane = lane;
             _reservedNodeId = _g.Edges[_edge].Other(_from);
         }
@@ -281,6 +282,9 @@ namespace Taksi.Traffic
         }
 
         public bool InIntersection => _turning;
+        /// <summary>Kavşağa giriş anı (geçiş önceliği için).</summary>
+        public float EnterTime { get; private set; }
+        public bool Visible => BodyRenderer != null && BodyRenderer.isVisible;
         public int CurrentNodeAhead => _g.Edges[_edge].Other(_from);
         public float StuckTime => _stuckTimer;
 

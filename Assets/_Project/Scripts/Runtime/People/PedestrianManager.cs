@@ -28,13 +28,15 @@ namespace Taksi.People
         private Rigidbody _playerRb;
         private int _target = 16;
         private int _seed = 1000;
+        private bool _shadows = true;
 
         public void Init(CityLayout layout, Transform player, int quality)
         {
             _layout = layout;
             _player = player;
             _playerRb = player != null ? player.GetComponent<Rigidbody>() : null;
-            _target = quality == 0 ? 8 : (quality == 1 ? 16 : 26);
+            _target = quality == 0 ? 6 : (quality == 1 ? 12 : 18);
+            _shadows = quality > 0;
         }
 
         public void SetPlayer(Transform t)
@@ -94,7 +96,7 @@ namespace Taksi.People
                 float speed = w.Speed * (danger ? 0f : 1f);
                 w.S += speed * w.Dir * dt;
                 w.P.Pose = danger ? PersonPose.Run : PersonPose.Walk;
-                w.P.WalkSpeed = w.Speed;
+                w.P.WalkSpeed = danger ? 3.2f : w.Speed;
                 Vector3 target = pos + inward * w.Dodge;
                 w.P.transform.position = target;
                 Vector3 face = danger ? inward : dir * w.Dir;
@@ -118,6 +120,7 @@ namespace Taksi.People
                 if ((pos - pp).sqrMagnitude < 25f * 25f) continue;
                 var p = PersonFactory.Build(_seed++, transform);
                 p.transform.position = pos;
+                p.SetShadows(_shadows);
                 _walkers.Add(new Walker { P = p, B = b, S = s, Dir = Random.value < 0.5f ? 1f : -1f, Speed = Random.Range(1.0f, 1.6f), Inset = inset });
                 return;
             }

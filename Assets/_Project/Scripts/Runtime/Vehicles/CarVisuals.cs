@@ -1,4 +1,5 @@
 using Taksi.Core;
+using Taksi.People;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -23,6 +24,15 @@ namespace Taksi.Vehicles
         public Light HeadSpot;
         public Renderer HeadGlow;
         public Color Paint = new Color(1f, 0.78f, 0.05f);
+        /// <summary>Sağ arka kapı (menteşede döner) ve sürücü.</summary>
+        public Transform RearDoor;
+        public Renderer RearDoorRenderer;
+        public Person Driver;
+        /// <summary>0 kapalı, 1 açık. Kapı buna doğru yumuşakça döner.</summary>
+        public float RearDoorTarget;
+        public float RearDoorOpen => _door;
+        public event System.Action DoorSlam;
+        private float _door, _doorVel;
 
         public bool HeadlightsOn;
         public bool Hazard;
@@ -44,17 +54,22 @@ namespace Taksi.Vehicles
             SetInteriorVisible(false);
         }
 
+        /// <summary>
+        /// Kokpit görünümü açık/kapalı. İç mekan her zaman çizilir (cam yarı saydam, içerisi dışarıdan görünür);
+        /// gösterge ekranları ve ayna yalnızca kokpitte güncellenir; sürücü kokpitte gizlenir (kamera onun gözü).
+        /// </summary>
         public void SetInteriorVisible(bool on)
         {
             if (_interiorVisible == on) return;
             _interiorVisible = on;
             if (_interiorRenderers != null)
-                foreach (var r in _interiorRenderers) if (r != null) r.enabled = on;
+                foreach (var r in _interiorRenderers) if (r != null) r.enabled = true;
             if (InteriorRoot != null)
             {
                 foreach (var c in InteriorRoot.GetComponentsInChildren<Canvas>(true)) c.enabled = on;
             }
             if (MirrorCamera != null) MirrorCamera.enabled = false;
+            if (Driver != null) Driver.SetVisible(!on);
         }
 
         public void SetTaximeter(string text)
@@ -91,9 +106,24 @@ namespace Taksi.Vehicles
             if (HeadSpot != null) HeadSpot.enabled = HeadlightsOn;
             if (HeadGlow != null) HeadGlow.enabled = HeadlightsOn;
 
-            if (!_interiorVisible) return;
+            // sağ arka kapı: yumuşak açılır, kapanırken sonda hafif sekme + "küt" sesi
+            if (RearDoor != null)
+            {
+                float prev = _door;
+                _door = Mathf.SmoothDamp(_door, RearDoorTarget, ref _doorVel, RearDoorTarget > _door ? 0.22f : 0.16f, 6f, dt);
+                if (RearDoorTarget <= 0.001f && prev > 0.03f && _door <= 0.03f) { _door = 0f; _doorVel = 0f; DoorSlam?.Invoke(); }
+                RearDoor.localRotation = Quaternion.Euler(0f, -70f * _door, 0f);
+                if (RearDoorRenderer != null)
+                {
+                    RearDoorRenderer.GetPropertyBlock(_mpb);
+                    _mpb.SetColor(MaterialLibrary.PaintColorId, Paint);
+                    _mpb.SetFloat(MaterialLibrary.DirtId, _car.State != null ? _car.State.damage * 0.6f : 0f);
+                    RearDoorRenderer.SetPropertyBlock(_mpb);
+                }
+            }
             if (SteeringWheel != null)
                 SteeringWheel.localRotation = SteeringBase * Quaternion.Euler(0f, _car.SteerAngle * 11f, 0f);
+            if (!_interiorVisible) return;
             if (NeedleSpeed != null)
             {
                 float a = Mathf.Lerp(-120f, 120f, Mathf.Clamp01(_car.SpeedKmh / Mathf.Max(TopSpeedKmh, 60f)));

@@ -2,22 +2,53 @@ using UnityEngine;
 
 namespace Taksi.People
 {
-    public enum PersonPose { Idle, Walk, Wave, Sit, Run }
+    /// <summary>İnsan hareketleri (hareket yakalama tabanlı klipler, yumuşak geçişli).</summary>
+    public enum PersonPose
+    {
+        Idle, Walk, Wave, Sit, Run, Talk, SitTalk, SitEnter, SitExit, Drive, Interact, Hit, Fix, Dance, Push, Sprint, CarSit, CarSitTalk
+    }
 
-    /// <summary>Kemikleri kodla oynatır: yürüme, el sallama, oturma.</summary>
+    /// <summary>
+    /// Bir insanı oynatır: her kemik için klipten örnek alır, klipler arasında çapraz geçiş (crossfade) yapar.
+    /// Yürürken oynatma hızı gerçek yürüme hızına göre ayarlanır (ayak kaymaz). Uzaktaki ve görünmeyen
+    /// insanlar daha seyrek güncellenir (düşük-orta Android için).
+    /// </summary>
     public sealed class Person : MonoBehaviour
     {
         public PersonPose Pose = PersonPose.Idle;
-        public float WalkSpeed = 1.3f;
-        private Transform[] _b;
-        private float _phase;
-        private Renderer _renderer;
+        /// <summary>Gerçek hareket hızı (m/sn). Yürüme/koşma kliplerinin oynatma hızını belirler.</summary>
+        public float WalkSpeed = 1.2f;
+        /// <summary>Yaşlılar için hafif kambur duruş (derece).</summary>
+        public float Hunch;
+        /// <summary>Tek seferlik klip (bin/in, kapı açma...) bitti mi?</summary>
+        public bool OneShotDone { get; private set; }
+        /// <summary>Şu anki klibin başından beri geçen süre (sn).</summary>
+        public float PoseTime { get; private set; }
+        public bool Female { get; private set; }
 
-        public void Init(Transform[] bones, Renderer r)
+        private HumanBody _body;
+        private Transform[] _b;
+        private SkinnedMeshRenderer _renderer;
+        private HumanClip _cur, _prev;
+        private float _tCur, _tPrev, _fade = 1f, _fadeDur = 0.25f;
+        private PersonPose _applied = (PersonPose)(-1);
+        private readonly Quaternion[] _qa = new Quaternion[32];
+        private readonly Quaternion[] _qb = new Quaternion[32];
+        private int _skip;
+        private int _spine2 = -1;
+        private static Camera _cam;
+
+        public void Init(HumanBody body, Transform[] bones, SkinnedMeshRenderer r, bool female)
         {
+            _body = body;
             _b = bones;
             _renderer = r;
-            _phase = Random.value * 10f;
+            Female = female;
+            _spine2 = HumanLibrary.BoneIndex("spine_02");
+            _skip = Random.Range(0, 3);
+            Apply(Pose, 0f, true);
+            _tCur = Random.value * (_cur != null ? _cur.Length : 1f);
+            Sample(0f, true);
         }
 
         public void SetVisible(bool v)
@@ -25,65 +56,169 @@ namespace Taksi.People
             if (_renderer != null) _renderer.enabled = v;
         }
 
+        public void SetShadows(bool on)
+        {
+            if (_renderer != null) _renderer.shadowCastingMode = on ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>Kemiğin dünya konumu (ör. başı sürücü göz noktasına hizalamak için).</summary>
+        public Vector3 BoneWorld(string name)
+        {
+            int i = HumanLibrary.BoneIndex(name);
+            return i >= 0 && _b != null ? _b[i].position : transform.position;
+        }
+
+        /// <summary>Geçişsiz, hemen bu hareketin ilk karesine geç (ör. sürücüyü koltuğa yerleştirmeden önce).</summary>
+        public void PlayNow(PersonPose p)
+        {
+            Pose = p;
+            Apply(p, 0f, true);
+            if (_b != null) Sample(0f, true);
+        }
+
+        /// <summary>Hareketi hemen değiştir (geçiş süresi ile). restart: aynı hareket olsa da baştan başlat.</summary>
+        public void Play(PersonPose p, float fade = 0.25f, bool restart = false)
+        {
+            Pose = p;
+            Apply(p, fade, restart);
+        }
+
+        private static string ClipName(PersonPose p)
+        {
+            switch (p)
+            {
+                case PersonPose.Walk: return "Walk_Loop";
+                case PersonPose.Run: return "Jog_Fwd_Loop";
+                case PersonPose.Sprint: return "Sprint_Loop";
+                case PersonPose.Wave: return "Hail_Loop";
+                case PersonPose.Sit: return "Sitting_Idle_Loop";
+                case PersonPose.SitTalk: return "Sitting_Talking_Loop";
+                case PersonPose.CarSit: return "CarSit_Idle_Loop";
+                case PersonPose.CarSitTalk: return "CarSit_Talking_Loop";
+                case PersonPose.SitEnter: return "Sitting_Enter";
+                case PersonPose.SitExit: return "Sitting_Exit";
+                case PersonPose.Talk: return "Idle_Talking_Loop";
+                case PersonPose.Drive: return "Driving_Loop";
+                case PersonPose.Interact: return "Interact";
+                case PersonPose.Hit: return "Hit_Chest";
+                case PersonPose.Fix: return "Fixing_Kneeling";
+                case PersonPose.Dance: return "Dance_Loop";
+                case PersonPose.Push: return "Push_Loop";
+                default: return "Idle_Loop";
+            }
+        }
+
+        private void Apply(PersonPose p, float fade, bool restart)
+        {
+            if (_body == null) return;
+            if (p == _applied && !restart) return;
+            HumanClip next;
+            if (!_body.Clips.TryGetValue(ClipName(p), out next) && !_body.Clips.TryGetValue("Idle_Loop", out next)) return;
+            if (_cur != null && fade > 0f)
+            {
+                _prev = _cur;
+                _tPrev = _tCur;
+                _fade = 0f;
+                _fadeDur = fade;
+            }
+            else
+            {
+                _prev = null;
+                _fade = 1f;
+            }
+            // yürüyüşler arası geçişte adım fazı korunur (ayak sıçraması olmaz)
+            bool keepPhase = _cur != null && next != _cur && _cur.Speed > 0f && next.Speed > 0f;
+            float phase = keepPhase ? (_tCur / Mathf.Max(_cur.Length, 0.01f)) % 1f : 0f;
+            _cur = next;
+            _tCur = keepPhase ? phase * next.Length : 0f;
+            _applied = p;
+            PoseTime = 0f;
+            OneShotDone = false;
+        }
+
         private void LateUpdate()
         {
-            if (_b == null) return;
+            if (_b == null || _body == null) return;
+            if (Pose != _applied) Apply(Pose, 0.25f, false);
             float dt = Time.deltaTime;
-            float swing = 0f, arm = 0f, bob = 0f;
-            Quaternion armR = Quaternion.identity, armL = Quaternion.identity, legL = Quaternion.identity, legR = Quaternion.identity;
-            Quaternion spine = Quaternion.identity, head = Quaternion.identity;
-            switch (Pose)
+            float rate = 1f;
+            if (_cur != null && _cur.Speed > 0.01f) rate = Mathf.Clamp(WalkSpeed / _cur.Speed, 0.55f, 1.8f);
+            _tCur += dt * rate;
+            if (_prev != null) _tPrev += dt * rate;
+            PoseTime += dt;
+            if (_cur != null && !_cur.Loop && _tCur >= _cur.Length) OneShotDone = true;
+            if (_fade < 1f)
             {
-                case PersonPose.Walk:
-                case PersonPose.Run:
-                {
-                    float rate = (Pose == PersonPose.Run ? 2.2f : 1f) * WalkSpeed * 3.2f;
-                    _phase += dt * rate;
-                    float amp = Pose == PersonPose.Run ? 42f : 28f;
-                    swing = Mathf.Sin(_phase) * amp;
-                    arm = -Mathf.Sin(_phase) * amp * 0.8f;
-                    bob = Mathf.Abs(Mathf.Cos(_phase)) * 0.04f;
-                    legL = Quaternion.Euler(swing, 0f, 0f);
-                    legR = Quaternion.Euler(-swing, 0f, 0f);
-                    armL = Quaternion.Euler(arm, 0f, 3f);
-                    armR = Quaternion.Euler(-arm, 0f, -3f);
-                    spine = Quaternion.Euler(Pose == PersonPose.Run ? 10f : 2f, Mathf.Sin(_phase) * 4f, 0f);
-                    break;
-                }
-                case PersonPose.Wave:
-                {
-                    _phase += dt * 6f;
-                    // sağ kol havada sallanır
-                    armR = Quaternion.Euler(0f, 0f, 150f + Mathf.Sin(_phase) * 18f);
-                    armL = Quaternion.Euler(4f, 0f, 4f);
-                    head = Quaternion.Euler(-4f, 0f, Mathf.Sin(_phase * 0.5f) * 4f);
-                    break;
-                }
-                case PersonPose.Sit:
-                {
-                    legL = Quaternion.Euler(-82f, 0f, 2f);
-                    legR = Quaternion.Euler(-82f, 0f, -2f);
-                    armL = Quaternion.Euler(-35f, 0f, 6f);
-                    armR = Quaternion.Euler(-35f, 0f, -6f);
-                    break;
-                }
-                default:
-                {
-                    _phase += dt;
-                    float breathe = Mathf.Sin(_phase * 1.6f) * 1.5f;
-                    armL = Quaternion.Euler(breathe, 0f, 4f);
-                    armR = Quaternion.Euler(-breathe, 0f, -4f);
-                    head = Quaternion.Euler(0f, Mathf.Sin(_phase * 0.35f) * 25f, 0f);
-                    break;
-                }
+                _fade += dt / Mathf.Max(_fadeDur, 0.01f);
+                if (_fade >= 1f) { _fade = 1f; _prev = null; }
             }
-            _b[0].localPosition = new Vector3(0f, 0.95f + bob, 0f);
-            _b[1].localRotation = spine;
-            _b[2].localRotation = head;
-            _b[3].localRotation = armL;
-            _b[4].localRotation = armR;
-            _b[5].localRotation = legL;
-            _b[6].localRotation = legR;
+            // görünmüyorsa veya uzaktaysa her karede kemik yazma (CPU tasarrufu)
+            bool visible = _renderer == null || _renderer.isVisible;
+            if (!visible) return;
+            if (_cam == null) _cam = Camera.main;
+            if (_cam != null)
+            {
+                float d2 = (_cam.transform.position - transform.position).sqrMagnitude;
+                int every = d2 > 45f * 45f ? 3 : (d2 > 25f * 25f ? 2 : 1);
+                _skip++;
+                if (_fade >= 1f && _skip % every != 0) return;
+            }
+            Sample(dt, false);
+        }
+
+        private void Sample(float dt, bool force)
+        {
+            if (_cur == null) return;
+            int nb = _b.Length;
+            Vector3 hipA = SampleInto(_cur, _tCur, _qa, nb);
+            Vector3 hip = hipA;
+            if (_prev != null && _fade < 1f)
+            {
+                Vector3 hipB = SampleInto(_prev, _tPrev, _qb, nb);
+                float w = Mathf.SmoothStep(0f, 1f, _fade);
+                for (int i = 0; i < nb; i++) _qa[i] = Quaternion.Slerp(_qb[i], _qa[i], w);
+                hip = Vector3.Lerp(hipB, hipA, w);
+            }
+            if (Hunch > 0f && _spine2 >= 0) _qa[_spine2] = _qa[_spine2] * Quaternion.Euler(Hunch, 0f, 0f);
+            _b[0].localPosition = hip;
+            for (int i = 0; i < nb; i++) _b[i].localRotation = _qa[i];
+        }
+
+        private static Vector3 SampleInto(HumanClip c, float t, Quaternion[] outQ, int nb)
+        {
+            float len = c.Length;
+            if (c.Loop) { t %= len; if (t < 0f) t += len; }
+            else t = Mathf.Clamp(t, 0f, len);
+            float f = t * c.Fps;
+            int i0 = Mathf.Min((int)f, c.Frames - 1);
+            int i1 = Mathf.Min(i0 + 1, c.Frames - 1);
+            float a = f - i0;
+            int o0 = i0 * nb, o1 = i1 * nb;
+            for (int i = 0; i < nb; i++) outQ[i] = Quaternion.Lerp(c.Rot[o0 + i], c.Rot[o1 + i], a);
+            return Vector3.Lerp(c.Hips[i0], c.Hips[i1], a);
+        }
+
+        /// <summary>Klibin son karesindeki kalça yüksekliği (oturma yüksekliğini koltuğa uydurmak için).</summary>
+        public float ClipHipHeight(PersonPose p, bool last = true)
+        {
+            HumanClip c;
+            if (_body == null || !_body.Clips.TryGetValue(ClipName(p), out c)) return 0.9f;
+            return last ? c.Hips[c.Frames - 1].y : c.Hips[0].y;
+        }
+
+        /// <summary>Klibin ilk/son karesinde kalçanın köke göre konumu.</summary>
+        public Vector3 ClipHip(PersonPose p, bool last)
+        {
+            HumanClip c;
+            if (_body == null || !_body.Clips.TryGetValue(ClipName(p), out c)) return new Vector3(0f, 0.9f, 0f);
+            return last ? c.Hips[c.Frames - 1] : c.Hips[0];
+        }
+
+        public float ClipLength(PersonPose p)
+        {
+            HumanClip c;
+            if (_body == null || !_body.Clips.TryGetValue(ClipName(p), out c)) return 1f;
+            return c.Length;
         }
     }
 }

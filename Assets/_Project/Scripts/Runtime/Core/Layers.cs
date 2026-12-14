@@ -8,7 +8,7 @@ namespace Taksi
         public const int Interior = 9;
         public const int Player = 10;
 
-        public const int MainCameraMask = ~((1 << Minimap) | (1 << Interior));
+        public const int MainCameraMask = ~(1 << Minimap);   // iç mekan cam ardından görünür
         public const int CockpitCameraMask = ~(1 << Minimap);
         public const int MinimapMask = 1 << Minimap;
     }
