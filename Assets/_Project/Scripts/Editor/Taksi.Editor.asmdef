@@ -1,0 +1,19 @@
+{
+    "name": "Taksi.Editor",
+    "rootNamespace": "Taksi.EditorTools",
+    "references": [
+        "Taksi.Core",
+        "Taksi.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

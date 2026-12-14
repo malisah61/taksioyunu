@@ -1,0 +1,152 @@
+name: CI
+
+# Her push'ta:
+#  1) Saf oyun mantığı (Core) derlenir ve testleri koşar (Unity lisansı GEREKMEZ).
+#  2) .meta / GUID / dosya-sınıf adı kontrolü (Unity gerekmez).
+#  3) Unity lisans secret'ları tanımlıysa: Unity EditMode testleri + Android APK build.
+#     APK hem Actions artifact'ı (TaksiUstasi-Android) hem de "son-surum" Release'i olarak indirilir.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    name: Oyun mantığı testleri (lisanssız)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Derle ve test et
+        run: dotnet test ci/CoreTests/CoreTests.csproj --logger "console;verbosity=normal" --logger "trx;LogFileName=core.trx" --results-directory ci/TestResults
+      - name: Test sonuçlarını sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-results
+          path: ci/TestResults
+
+  project-check:
+    name: Unity proje bütünlüğü
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: .meta / GUID / sınıf adı kontrolü
+        run: python3 .claude/skills/unity-csharp-scripting/scripts/check_unity_project.py . --max-issues 0
+
+  license:
+    name: Unity lisansı var mı?
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ] || [ -n "$UNITY_SERIAL" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Unity lisansı yok::UNITY_LICENSE (veya UNITY_SERIAL), UNITY_EMAIL ve UNITY_PASSWORD secret'ları tanımlı değil. Unity testleri ve APK build atlandı."
+          fi
+
+  unity-tests:
+    name: Unity EditMode testleri
+    needs: [license, core-tests]
+    if: needs.license.outputs.available == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-test-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: Library-test-
+      - uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          testMode: editmode
+          customImage: unityci/editor:ubuntu-6000.3.29f1-base-4
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-test-results
+          path: artifacts
+
+  android-build:
+    name: Android APK
+    needs: [license, core-tests, project-check]
+    if: needs.license.outputs.available == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: write
+    steps:
+      - name: Disk alanı aç (Android build büyük)
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: true
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: Library-Android-
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          targetPlatform: Android
+          customImage: unityci/editor:ubuntu-6000.3.29f1-android-4
+          buildName: TaksiUstasi
+          buildMethod: Taksi.EditorTools.BuildScript.BuildAndroid
+          androidExportType: androidPackage
+          versioning: None
+          allowDirtyBuild: true
+      - name: APK'yı bul
+        id: apk
+        run: |
+          f=$(find build -name "*.apk" | head -n 1)
+          echo "path=$f" >> "$GITHUB_OUTPUT"
+          ls -la build/Android || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaksiUstasi-Android
+          path: build/Android
+          if-no-files-found: error
+          retention-days: 30
+      - name: Telefondan kolay indirme için "son-surum" Release'ine yükle
+        if: github.ref == 'refs/heads/main' && steps.apk.outputs.path != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: son-surum
+          name: Taksi Ustası (son sürüm)
+          body: "Otomatik build: ${{ github.sha }}. APK'yı telefona indirip kur (bilinmeyen kaynaklara izin ver)."
+          files: ${{ steps.apk.outputs.path }}
+          prerelease: true
+          make_latest: true
