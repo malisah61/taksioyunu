@@ -138,13 +138,13 @@ namespace Taksi.UI
                 bool owned = d.ownedCars.Contains(def.Id);
                 bool current = d.currentCar == def.Id;
                 UIKit.Panel(card, current ? new Color(0.3f, 0.26f, 0.05f, 0.95f) : Pal.PanelLight);
-                Txt(card, def.Name, new Vector2(0.05f, 0.78f), new Vector2(0.95f, 0.97f), 38, Pal.Yellow, TextAnchor.MiddleLeft, FontStyle.Bold);
-                Txt(card, def.Desc, new Vector2(0.05f, 0.55f), new Vector2(0.95f, 0.78f), 24, Pal.TextDim);
+                Txt(card, def.Name, new Vector2(0.05f, 0.80f), new Vector2(0.95f, 0.97f), 34, Pal.Yellow, TextAnchor.MiddleLeft, FontStyle.Bold);
+                Txt(card, def.Desc, new Vector2(0.05f, 0.61f), new Vector2(0.95f, 0.80f), 22, Pal.TextDim);
                 string stats = "Güç: " + Bar(def.Torque / 2750f) + "\nHız: " + Bar(def.TopSpeedKmh / 225f) + "  " + (int)def.TopSpeedKmh + " km/s\nKonfor: " + Bar(0.2f + def.Comfort) +
                                "\n" + (def.Electric ? "Elektrikli" : (def.FuelPer100Km.ToString("0.0") + " L/100 km")) + (def.Rwd ? " • Arkadan itiş" : "");
-                Txt(card, stats, new Vector2(0.05f, 0.22f), new Vector2(0.95f, 0.56f), 24, Pal.Text);
+                Txt(card, stats, new Vector2(0.05f, 0.25f), new Vector2(0.95f, 0.61f), 22, Pal.Text);
                 string label = current ? "KULLANIMDA" : owned ? "SEÇ" : "SATIN AL  " + Economy.Money(def.Price);
-                var b = Btn(card, label, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(440f, 70f), current ? Pal.Button : (owned ? Pal.Blue : (d.money >= def.Price ? Pal.Green : new Color(0.3f, 0.3f, 0.33f))), Pal.Text,
+                var b = Btn(card, label, new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(440f, 60f), current ? Pal.Button : (owned ? Pal.Blue : (d.money >= def.Price ? Pal.Green : new Color(0.3f, 0.3f, 0.33f))), Pal.Text,
                     () => act(def.Id), 28);
                 b.interactable = !current;
             }
