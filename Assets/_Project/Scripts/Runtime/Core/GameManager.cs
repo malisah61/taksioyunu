@@ -250,7 +250,7 @@ namespace Taksi
             SetPlaying(true);
         }
 
-        public void TestOpenGarage() => OpenGarage(0);
+        public void TestOpenGarage(int tab = 0) => OpenGarage(tab);
         public void TestCloseMenus() { _menus.Close(); SetPlaying(true); }
         public void TestStartCity(string id) { StartCity(id); SetPlaying(true); }
 

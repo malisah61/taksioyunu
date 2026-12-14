@@ -133,8 +133,8 @@ namespace Taksi.UI
             {
                 var def = cars[i];
                 int col = i % 3, row = i / 3;
-                var card = UIKit.Rect(def.Id, body, new Vector2(col / 3f, 1f - row * 0.5f), new Vector2((col + 1) / 3f, 1f - row * 0.5f), new Vector2(0.5f, 1f), new Vector2(0f, 0f), new Vector2(-24f, 0f));
-                card.sizeDelta = new Vector2(-24f, 380f);
+                // 3 x 2 ızgara: her kart kendi hücresini doldurur (satırlar üst üste binmez)
+                var card = UIKit.Rect(def.Id, body, new Vector2(col / 3f, 0.5f - row * 0.5f), new Vector2((col + 1) / 3f, 1f - row * 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, -18f));
                 bool owned = d.ownedCars.Contains(def.Id);
                 bool current = d.currentCar == def.Id;
                 UIKit.Panel(card, current ? new Color(0.3f, 0.26f, 0.05f, 0.95f) : Pal.PanelLight);

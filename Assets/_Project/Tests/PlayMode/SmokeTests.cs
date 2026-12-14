@@ -185,9 +185,15 @@ namespace Taksi.Tests
                 }
 
                 // garaj menüsü
-                gm.TestOpenGarage();
+                gm.TestOpenGarage(0);
                 yield return Frames(3);
                 Shot(cam, "13_garaj");
+                gm.TestOpenGarage(1);
+                yield return Frames(3);
+                Shot(cam, "13b_garaj_yukseltmeler");
+                gm.TestOpenGarage(2);
+                yield return Frames(3);
+                Shot(cam, "13c_garaj_iller");
                 gm.TestCloseMenus();
 
                 // tüm iller kuruluyor mu?
