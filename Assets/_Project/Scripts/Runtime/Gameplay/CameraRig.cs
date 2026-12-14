@@ -79,7 +79,10 @@ namespace Taksi.Gameplay
                     // ivmeye göre hafif baş hareketi
                     Vector3 accLocal = new Vector3(-_car.SteerAngle * 0.0012f * _car.SpeedKmh * 0.1f, 0f, -Mathf.Clamp(_car.Accel, -8f, 8f) * 0.004f);
                     _lean = Vector3.Lerp(_lean, accLocal, 3f * dt);
-                    pos = t.TransformPoint(_driverLocal + _lean);
+                    // arkaya bakarken koltuk aralığına doğru eğil (ön koltuk sırtları görüşü kapatmasın)
+                    float back = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(70f, 140f, Mathf.Abs(LookYaw)));
+                    Vector3 turn = new Vector3(-_driverLocal.x * 0.85f, 0.06f, 0.12f) * back;
+                    pos = t.TransformPoint(_driverLocal + _lean + turn);
                     rot = t.rotation * Quaternion.Euler(LookPitch + 1.5f, LookYaw + _car.SteerAngle * 0.25f, 0f);
                     return;
                 }

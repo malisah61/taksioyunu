@@ -10,8 +10,13 @@
   renkleri. Klipler arası yumuşak geçiş, yürüyüşte ayak kaymasın diye hız eşleme, uzaktakiler seyrek güncellenir.
 - **Binme/inme**: yolcu kapıya yürür, kapıyı açar (kapı menteşede döner, ayrı model), sırtını koltuğa verip oturur,
   bacaklarını içeri alır, kapı kapanır ("küt" sesi). İnerken tersi; aynı kişi binasına yürür.
-- **Taksinin camı yarı saydam**: içerideki şoför (direksiyonda) ve yolcu dışarıdan görünür; yolcu araç koltuğuna göre
-  ayarlanmış oturuşla (ayaklar taban döşemesinde) oturur, konuşurken el-kol hareketi yapar.
+- **Taksinin camı yarı saydam**: içerideki şoför ve yolcu dışarıdan görünür; yolcu konuşurken el-kol hareketi yapar.
+- **Araç içi oturuş gerçek ölçülerde** (`Tools/baker/cabin.py`): insanlar gerçek boyda (erkek ~1.74 m, kadın ~1.63 m),
+  taban ve koltuklar alçaldı (gövde alt çizgisi 8 cm indi), arka koltuk her araçta yolcunun başı tavan döşemesinin
+  altında kalacak yükseklikte, ayaklar halıda (bacaklar IK ile). Şoför koltuğa yaslı, ayakları pedallar tarafında,
+  **elleri direksiyonda** (çalışma anında kol IK'sı; simit dönünce eller de döner, tam kilitte ±85°'de kalır).
+  Direksiyon sürücüye 45 cm'ye geldi, göstergeler simidin üstünden okunuyor; ayak boşluğu ön panelle kapalı.
+  Duman testi her çalıştırmada yolcunun saç üstü < tavan, ayak bileği > taban ve şoför bileği-simit < 9 cm olduğunu ölçer.
 - **Konuşma sesleri**: yolcu repliklerinde metnin ünlülerini izleyen sentez konuşma (kişiye göre sabit ses tonu).
 - **Simülasyon RPG**: şoför seviyesi/tecrübe, 5 yetenek (Sohbet, Yol Bilgisi, Ekonomik Sürüş, Dayanıklılık, Usta Şoför),
   yorgunluk (garajda DİNLEN), günlük görevler (oyun günü değişince yenilenir), kırmızı ışık cezası + ceza puanı,
