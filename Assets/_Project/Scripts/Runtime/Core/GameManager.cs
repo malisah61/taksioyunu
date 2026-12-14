@@ -260,15 +260,32 @@ namespace Taksi
             _dn.Apply();
         }
 
-        /// <summary>Ekran-üstü tuvalleri kameraya bağla (RenderTexture'a çekilen görüntüde arayüz de görünsün).</summary>
+        /// <summary>Testte arayüzü çizen ayrı kamera (dünyadan uzakta; kokpit tavanı arayüzü örtmesin).</summary>
+        public Camera TestUiCamera { get; private set; }
+
+        /// <summary>Ekran-üstü tuvalleri ayrı bir test kamerasına bağla (RenderTexture'a çekilen görüntüde arayüz de görünsün).</summary>
         public void TestUiOnCamera(bool on)
         {
-            foreach (var c in GetComponentsInChildren<Canvas>(true))
+            if (on && TestUiCamera == null)
             {
-                if (c.renderMode == RenderMode.WorldSpace) continue;
-                c.renderMode = on ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
-                c.worldCamera = on ? _cam : null;
-                c.planeDistance = 0.5f;
+                var go = new GameObject("TestArayuzKamerasi");
+                go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(0f, -5000f, 0f);
+                var c = go.AddComponent<Camera>();
+                c.clearFlags = CameraClearFlags.Depth;
+                c.cullingMask = ~0;     // dünyadan çok uzakta; görüş alanında yalnızca tuvaller var
+                c.nearClipPlane = 0.05f;
+                c.farClipPlane = 5f;
+                c.depth = 50f;
+                c.enabled = false;      // yalnızca test elle çizer
+                TestUiCamera = c;
+            }
+            foreach (var cv in GetComponentsInChildren<Canvas>(true))
+            {
+                if (cv.renderMode == RenderMode.WorldSpace || !cv.isRootCanvas) continue;
+                cv.renderMode = on ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
+                cv.worldCamera = on ? TestUiCamera : null;
+                cv.planeDistance = 1f;
             }
         }
 
@@ -628,7 +645,9 @@ namespace Taksi
                     break;
                 case PassengerSystem.Phase.Boarding:
                     _hud.JobTitle.text = "Yolcu biniyor...";
+                    _hud.Meter.text = "";
                     _hud.JobLine.text = "Bekle, dörtlüler yanıyor.";
+                    _hud.MoodFill.transform.parent.gameObject.SetActive(false);
                     break;
                 case PassengerSystem.Phase.Riding:
                 {
@@ -647,13 +666,21 @@ namespace Taksi
                 }
                 case PassengerSystem.Phase.Alighting:
                     _hud.JobTitle.text = "Yolcu iniyor";
+                    _hud.Meter.text = _lastTotal > 0f ? "+" + Economy.Money(_lastTotal) : "";
+                    _hud.JobLine.text = _lastAborted ? "Yolcu yarı yolda indi." : "Ücret alındı. Sıradaki yolcu haritada yeşil nokta.";
+                    _hud.MoodFill.transform.parent.gameObject.SetActive(false);
                     break;
             }
         }
 
         // ------------------------------------------------------------------ olaylar
+        private float _lastTotal;
+        private bool _lastAborted;
+
         private void OnRideFinished(RideResult r, RideState ride)
         {
+            _lastTotal = r.Total;
+            _lastAborted = r.Aborted;
             Save.money += r.Total;
             var st = Save.stats;
             st.rides++;
@@ -663,7 +690,7 @@ namespace Taksi
             if (r.Total > st.bestFare) st.bestFare = r.Total;
             string text = r.Aborted
                 ? "Yolcu yarı yolda indi!\nÜcretin yarısı: " + Economy.Money(r.Fare)
-                : "Ücret: " + Economy.Money(r.Fare) + "\nBahşiş: " + Economy.Money(r.Tip) + (r.Bonus > 0 ? "\nZamanında bonus: " + Economy.Money(r.Bonus) : "") + "\n<b>Toplam: " + Economy.Money(r.Total) + "</b>";
+                : (ride.Fare < Economy.MinFare * ride.CityMultiplier ? "Ücret (indi-bindi): " : "Ücret: ") + Economy.Money(r.Fare) + "\nBahşiş: " + Economy.Money(r.Tip) + (r.Bonus > 0 ? "\nZamanında bonus: " + Economy.Money(r.Bonus) : "") + "\n<b>Toplam: " + Economy.Money(r.Total) + "</b>";
             _hud.Summary(text);
             _hud.SetStars(r.Stars);
             PersistNow();

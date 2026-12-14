@@ -36,6 +36,14 @@ namespace Taksi.Tests
             cam.targetTexture = rt;
             cam.Render();
             cam.targetTexture = prev;
+            var ui = gm != null ? gm.TestUiCamera : null;
+            if (ui != null)
+            {
+                Canvas.ForceUpdateCanvases();
+                ui.targetTexture = rt;
+                ui.Render();
+                ui.targetTexture = null;
+            }
             var old = RenderTexture.active;
             RenderTexture.active = rt;
             var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
@@ -140,6 +148,9 @@ namespace Taksi.Tests
                 Assert.Greater(gm.Save.money, money0, "Yolculuktan para kazanılmadı");
                 yield return Frames(6);
                 Shot(cam, "08b_varis");
+                // özet paneli ve konuşma balonu kaybolsun (gerçek zamanla 4,5 sn)
+                float tw = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - tw < 5f) yield return null;
 
                 // gece
                 gm.TestSetTime(0.93f);
