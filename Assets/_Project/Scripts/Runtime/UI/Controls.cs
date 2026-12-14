@@ -9,11 +9,11 @@ namespace Taksi.UI
     {
         public HoldButton Left, Right, Gas, Brake, Handbrake, Horn;
         public LookPad Look;
-        public Button CameraButton, LightsButton, PauseButton, ActionButton, MapButton;
+        public Button CameraButton, LightsButton, PauseButton, ActionButton;
         public Text ActionLabel;
         private RectTransform _steerGroup;
 
-        public event Action CameraPressed, LightsPressed, PausePressed, ActionPressed, MapPressed;
+        public event Action CameraPressed, LightsPressed, PausePressed, ActionPressed;
 
         private static Sprite _tri;
 

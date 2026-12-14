@@ -36,7 +36,6 @@ namespace Taksi.Gameplay
 
         public event Action<RideResult, RideState> RideFinished;
         public event Action<string, string> Speech;     // kim, ne dedi
-        public event Action<string> Notice;
         public event Action RouteChanged;
 
         private CityWorld _world;

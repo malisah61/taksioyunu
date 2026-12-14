@@ -60,7 +60,7 @@ jobs:
           fi
 
   unity-tests:
-    name: Unity EditMode testleri
+    name: Unity testleri (EditMode + PlayMode duman testi)
     needs: [license, core-tests]
     if: needs.license.outputs.available == 'true'
     runs-on: ubuntu-latest
@@ -81,13 +81,19 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
-          testMode: editmode
+          testMode: all
           customImage: unityci/editor:ubuntu-6000.3.29f1-base-4
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unity-test-results
           path: artifacts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ekran-goruntuleri
+          path: artifacts/screens
+          if-no-files-found: ignore
 
   android-build:
     name: Android APK

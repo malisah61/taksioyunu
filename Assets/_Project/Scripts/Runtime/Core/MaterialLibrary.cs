@@ -5,7 +5,7 @@ namespace Taksi
     /// <summary>Paylaşılan malzemeler. Shader.Find yerine Resources'tan yüklenir (build'de güvenli).</summary>
     public static class MaterialLibrary
     {
-        private static Material _vertex, _atlas, _additive, _lampPool, _unlit, _fallback, _sea, _glass;
+        private static Material _vertex, _atlas, _additive, _lampPool, _unlit, _fallback, _sea;
         private static Shader _lit, _add, _unl;
 
         public static readonly int PaintColorId = Shader.PropertyToID("_PaintColor");
@@ -18,7 +18,7 @@ namespace Taksi
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
-            _vertex = _atlas = _additive = _lampPool = _unlit = _fallback = _sea = _glass = null;
+            _vertex = _atlas = _additive = _lampPool = _unlit = _fallback = _sea = null;
             _lit = _add = _unl = null;
         }
 

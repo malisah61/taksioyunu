@@ -1,0 +1,200 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using Taksi.Gameplay;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Taksi.Tests
+{
+    /// <summary>
+    /// Duman testi: oyunu gerçekten açar, sürer, yolcu alır, kamera ve gece modlarını dener, tüm illeri kurar
+    /// ve ekran görüntülerini artifacts/screens altına kaydeder (CI'da indirilip incelenir).
+    /// İstisna (exception) oluşursa test kırmızıya döner.
+    /// </summary>
+    public class SmokeTests
+    {
+        private readonly List<string> _errors = new List<string>();
+        private readonly List<string> _exceptions = new List<string>();
+        private string _dir;
+
+        private void OnLog(string msg, string stack, LogType type)
+        {
+            if (type == LogType.Exception) _exceptions.Add(msg + "\n" + stack);
+            else if (type == LogType.Error || type == LogType.Assert) _errors.Add(msg);
+        }
+
+        private void Shot(Camera cam, string name, int w = 1280, int h = 720)
+        {
+            var rt = new RenderTexture(w, h, 24);
+            var prev = cam.targetTexture;
+            cam.targetTexture = rt;
+            cam.Render();
+            cam.targetTexture = prev;
+            var old = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            tex.Apply();
+            RenderTexture.active = old;
+            File.WriteAllBytes(Path.Combine(_dir, name + ".png"), tex.EncodeToPNG());
+            Object.Destroy(tex);
+            rt.Release();
+            Object.Destroy(rt);
+        }
+
+        private static IEnumerator Frames(int n)
+        {
+            for (int i = 0; i < n; i++) yield return null;
+        }
+
+        [UnityTest]
+        [Timeout(1800000)]
+        public IEnumerator Game_Boots_Drives_PicksUp_AndRenders()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += OnLog;
+            _dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "artifacts", "screens"));
+            Directory.CreateDirectory(_dir);
+            try
+            {
+                GameManager gm = null;
+                for (int i = 0; i < 200 && (gm == null || !gm.Ready); i++)
+                {
+                    gm = GameManager.Instance;
+                    if (gm == null && i == 5) new GameObject("TaksiOyunu").AddComponent<GameManager>();
+                    yield return null;
+                }
+                Assert.IsNotNull(gm, "GameManager kurulmadı");
+                Assert.IsTrue(gm.Ready, "Oyun hazır olmadı");
+                Assert.IsNotNull(gm.Car, "Taksi oluşmadı");
+
+                var cam = gm.MainCamera;
+                gm.TestUiOnCamera(true);
+                gm.TestSetTime(0.40f);
+                yield return Frames(5);
+                Shot(cam, "01_ana_menu");
+
+                gm.TestBeginPlay();
+                gm.Rig.SetMode(CamMode.Chase);
+                yield return Frames(20);
+                Shot(cam, "02_dis_kamera");
+
+                // sür: gaz 3 saniye (oyun zamanı)
+                Vector3 start = gm.Car.transform.position;
+                float t0 = Time.time;
+                while (Time.time - t0 < 3f)
+                {
+                    gm.Car.Throttle = 1f;
+                    yield return new WaitForFixedUpdate();
+                }
+                gm.Car.Throttle = 0f;
+                yield return Frames(2);
+                Shot(cam, "03_surus");
+                float moved = Vector3.Distance(start, gm.Car.transform.position);
+                Debug.Log("[Duman] Gidilen mesafe: " + moved.ToString("0.0") + " m, hız " + gm.Car.SpeedKmh.ToString("0") + " km/s");
+                Assert.Greater(moved, 2f, "Araç gaza basınca hareket etmedi");
+
+                gm.Rig.SetMode(CamMode.Cockpit);
+                yield return Frames(10);
+                Shot(cam, "04_kokpit");
+                gm.Rig.LookYaw = 140f;
+                gm.Rig.LookHeld = true;
+                yield return Frames(3);
+                Shot(cam, "05_kokpit_arka");
+                gm.Rig.LookHeld = false;
+                gm.Rig.LookYaw = 0f;
+
+                // yolcu al
+                gm.Rig.SetMode(CamMode.Chase);
+                bool placed = false;
+                for (int i = 0; i < 60 && !placed; i++)
+                {
+                    placed = gm.TestPlaceNearWaitingPassenger();
+                    yield return null;
+                }
+                Assert.IsTrue(placed, "Bekleyen yolcu oluşmadı");
+                yield return Frames(3);
+                Shot(cam, "06_yolcu_bekliyor");
+                float tb = Time.time;
+                while (Time.time - tb < 12f && gm.Passengers.Current != PassengerSystem.Phase.Riding)
+                {
+                    gm.Car.Brake = 1f;
+                    yield return null;
+                }
+                gm.Car.Brake = 0f;
+                Debug.Log("[Duman] Yolcu durumu: " + gm.Passengers.Current + ", hedef: " + (gm.Passengers.Destination != null ? gm.Passengers.Destination.Name : "-"));
+                Assert.AreEqual(PassengerSystem.Phase.Riding, gm.Passengers.Current, "Yolcu binmedi");
+                yield return Frames(5);
+                Shot(cam, "07_yolculuk");
+                gm.Rig.SetMode(CamMode.Cockpit);
+                yield return Frames(5);
+                Shot(cam, "08_yolculuk_kokpit");
+
+                // gece
+                gm.TestSetTime(0.93f);
+                gm.Rig.SetMode(CamMode.Chase);
+                yield return Frames(10);
+                Shot(cam, "09_gece");
+                gm.Rig.SetMode(CamMode.Cockpit);
+                yield return Frames(5);
+                Shot(cam, "10_gece_kokpit");
+
+                // kuşbakışı şehir
+                gm.TestSetTime(0.42f);
+                gm.Rig.enabled = false;
+                var p = gm.Car.transform.position;
+                cam.transform.position = p + new Vector3(-70f, 85f, -90f);
+                cam.transform.LookAt(p + new Vector3(30f, 0f, 40f));
+                yield return Frames(3);
+                Shot(cam, "11_sehir_havadan");
+                gm.Rig.enabled = true;
+
+                // mini harita dokusu
+                var mapRt = gm.Map.Texture;
+                if (mapRt != null)
+                {
+                    var old = RenderTexture.active;
+                    RenderTexture.active = mapRt;
+                    var tex = new Texture2D(mapRt.width, mapRt.height, TextureFormat.RGB24, false);
+                    tex.ReadPixels(new Rect(0, 0, mapRt.width, mapRt.height), 0, 0);
+                    tex.Apply();
+                    RenderTexture.active = old;
+                    File.WriteAllBytes(Path.Combine(_dir, "12_mini_harita.png"), tex.EncodeToPNG());
+                }
+
+                // garaj menüsü
+                gm.TestOpenGarage();
+                yield return Frames(3);
+                Shot(cam, "13_garaj");
+                gm.TestCloseMenus();
+
+                // tüm iller kuruluyor mu?
+                string[] cities = { "antalya", "izmir", "ankara", "istanbul" };
+                foreach (var id in cities)
+                {
+                    float tc = Time.realtimeSinceStartup;
+                    gm.TestStartCity(id);
+                    Debug.Log("[Duman] " + id + " kuruldu: " + (Time.realtimeSinceStartup - tc).ToString("0.00") + " sn");
+                    gm.Rig.SetMode(CamMode.Chase);
+                    yield return Frames(8);
+                    gm.Rig.enabled = false;
+                    var cp = gm.Car.transform.position;
+                    cam.transform.position = cp + new Vector3(-60f, 55f, -75f);
+                    cam.transform.LookAt(cp + new Vector3(10f, 0f, 20f));
+                    yield return Frames(2);
+                    Shot(cam, "14_il_" + id);
+                    gm.Rig.enabled = true;
+                }
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLog;
+                File.WriteAllText(Path.Combine(_dir ?? ".", "log_hatalar.txt"),
+                    "HATALAR (" + _errors.Count + "):\n" + string.Join("\n", _errors) + "\n\nİSTİSNALAR (" + _exceptions.Count + "):\n" + string.Join("\n\n", _exceptions));
+            }
+            Assert.AreEqual(0, _exceptions.Count, "Çalışma anında istisna: " + (_exceptions.Count > 0 ? _exceptions[0] : ""));
+        }
+    }
+}

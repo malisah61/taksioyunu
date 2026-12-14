@@ -35,13 +35,13 @@ namespace Taksi.Core
 
         public readonly List<RoadNode> Nodes = new List<RoadNode>();
         public readonly List<RoadEdge> Edges = new List<RoadEdge>();
-        private int _nx, _nz;
+        private int _nx;
 
         public RoadNode Node(int i, int j) => Nodes[j * _nx + i];
 
         public static RoadGraph FromGrid(CityLayout c)
         {
-            var g = new RoadGraph { _nx = c.Nx, _nz = c.Nz };
+            var g = new RoadGraph { _nx = c.Nx };
             for (int j = 0; j < c.Nz; j++)
             {
                 for (int i = 0; i < c.Nx; i++)

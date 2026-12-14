@@ -16,7 +16,9 @@ namespace Taksi
     /// </summary>
     public sealed class GameManager : MonoBehaviour
     {
+        public static GameManager Instance { get; private set; }
         public SaveData Save { get; private set; }
+        public bool Ready { get; private set; }
         private SaveService _saveSvc;
 
         private Camera _cam;
@@ -48,6 +50,16 @@ namespace Taksi
         private bool _broken;
 
         // ------------------------------------------------------------------ kurulum
+        private void Awake()
+        {
+            Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
         private void Start()
         {
             Application.targetFrameRate = 60;
@@ -111,7 +123,6 @@ namespace Taksi
 
             _ps.RideFinished += OnRideFinished;
             _ps.Speech += (who, text) => _hud.Say(who, text);
-            _ps.Notice += t => _hud.Toast(t);
             _controls.CameraPressed += () => { _rig.Cycle(); Save.settings.camera = (int)_rig.Mode; };
             _controls.LightsPressed += ToggleLights;
             _controls.PausePressed += OpenPause;
@@ -120,6 +131,7 @@ namespace Taksi
             ApplySettings();
             StartCity(Save.currentCity);
             ShowMainMenu(hadSave);
+            Ready = true;
         }
 
         private void ApplySettings()
@@ -216,6 +228,66 @@ namespace Taksi
             if (_traffic != null) _traffic.SetPlayer(_car.transform, _car);
             if (_peds != null) _peds.SetPlayer(_car.transform);
             _broken = false;
+        }
+
+
+        // ------------------------------------------------------------------ test kancaları (PlayMode duman testi)
+        public CarController Car => _car;
+        public Camera MainCamera => _cam;
+        public CameraRig Rig => _rig;
+        public PassengerSystem Passengers => _ps;
+        public CityWorld World => _world;
+        public Minimap Map => _map;
+        public DayNight Clock => _dn;
+
+        /// <summary>Testler için: menüyü kapat, oyunu başlat (kayıt dosyasına dokunmadan).</summary>
+        public void TestBeginPlay()
+        {
+            Save.tutorialDone = true;
+            _menus.Close();
+            SetPlaying(true);
+        }
+
+        public void TestOpenGarage() => OpenGarage(0);
+        public void TestCloseMenus() { _menus.Close(); SetPlaying(true); }
+        public void TestStartCity(string id) { StartCity(id); SetPlaying(true); }
+
+        public void TestSetTime(float t01)
+        {
+            _dn.Time01 = t01;
+            _dn.Apply();
+        }
+
+        /// <summary>Ekran-üstü tuvalleri kameraya bağla (RenderTexture'a çekilen görüntüde arayüz de görünsün).</summary>
+        public void TestUiOnCamera(bool on)
+        {
+            foreach (var c in GetComponentsInChildren<Canvas>(true))
+            {
+                if (c.renderMode == RenderMode.WorldSpace) continue;
+                c.renderMode = on ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
+                c.worldCamera = on ? _cam : null;
+                c.planeDistance = 0.5f;
+            }
+        }
+
+        public bool TestPlaceNearWaitingPassenger()
+        {
+            foreach (var w in _ps.WaitingList)
+            {
+                if (w.P == null) continue;
+                var pl = w.Pickup;
+                var pos = new Vector3(pl.Curb.x, 0.5f, pl.Curb.y);
+                // bordürden yola 2 m
+                var door = new Vector3(pl.Door.x, 0f, pl.Door.y);
+                var toRoad = (pos - door);
+                toRoad.y = 0f;
+                toRoad.Normalize();
+                pos += toRoad * 2.0f;
+                var dir = new Vector3(-toRoad.z, 0f, toRoad.x);
+                _car.Teleport(pos, Quaternion.LookRotation(dir, Vector3.up));
+                return true;
+            }
+            return false;
         }
 
         // ------------------------------------------------------------------ menüler
