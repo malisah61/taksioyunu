@@ -84,12 +84,10 @@ namespace Taksi.Tests
                 // sür: gaz 3 saniye (oyun zamanı)
                 Vector3 start = gm.Car.transform.position;
                 float t0 = Time.time;
-                while (Time.time - t0 < 3f)
-                {
-                    gm.Car.Throttle = 1f;
-                    yield return new WaitForFixedUpdate();
-                }
-                gm.Car.Throttle = 0f;
+                gm.TestThrottle = 1f;
+                while (Time.time - t0 < 4f) yield return new WaitForFixedUpdate();
+                Debug.Log("[Duman] Gaz sonrası hız " + gm.Car.SpeedKmh.ToString("0") + " km/s, vites " + gm.Car.Gear + ", devir " + gm.Car.Rpm.ToString("0") + ", yerde " + gm.Car.Grounded);
+                gm.TestThrottle = 0f;
                 yield return Frames(2);
                 Shot(cam, "03_surus");
                 float moved = Vector3.Distance(start, gm.Car.transform.position);
@@ -118,12 +116,9 @@ namespace Taksi.Tests
                 yield return Frames(3);
                 Shot(cam, "06_yolcu_bekliyor");
                 float tb = Time.time;
-                while (Time.time - tb < 12f && gm.Passengers.Current != PassengerSystem.Phase.Riding)
-                {
-                    gm.Car.Brake = 1f;
-                    yield return null;
-                }
-                gm.Car.Brake = 0f;
+                gm.TestBrake = 1f;
+                while (Time.time - tb < 12f && gm.Passengers.Current != PassengerSystem.Phase.Riding) yield return null;
+                gm.TestBrake = 0f;
                 Debug.Log("[Duman] Yolcu durumu: " + gm.Passengers.Current + ", hedef: " + (gm.Passengers.Destination != null ? gm.Passengers.Destination.Name : "-"));
                 Assert.AreEqual(PassengerSystem.Phase.Riding, gm.Passengers.Current, "Yolcu binmedi");
                 yield return Frames(5);

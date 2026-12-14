@@ -234,6 +234,8 @@ namespace Taksi
         // ------------------------------------------------------------------ test kancaları (PlayMode duman testi)
         public CarController Car => _car;
         public Camera MainCamera => _cam;
+        /// <summary>Testler için girdi geçersiz kılma (negatif = kapalı).</summary>
+        public float TestThrottle = -1f, TestBrake = -1f, TestSteer = -2f;
         public CameraRig Rig => _rig;
         public PassengerSystem Passengers => _ps;
         public CityWorld World => _world;
@@ -453,9 +455,9 @@ namespace Taksi
             }
             else
             {
-                _car.Throttle = _input.Throttle;
-                _car.Brake = _input.Brake;
-                _car.Steer = _input.Steer;
+                _car.Throttle = TestThrottle >= 0f ? TestThrottle : _input.Throttle;
+                _car.Brake = TestBrake >= 0f ? TestBrake : _input.Brake;
+                _car.Steer = TestSteer > -1.5f ? TestSteer : _input.Steer;
                 _car.Handbrake = _input.Handbrake;
             }
             if (_audio != null) _audio.HornHeld = _input.Horn;

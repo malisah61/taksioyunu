@@ -65,7 +65,7 @@ jobs:
     if: needs.license.outputs.available == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       checks: write
     steps:
       - uses: actions/checkout@v4
@@ -94,6 +94,22 @@ jobs:
           name: ekran-goruntuleri
           path: artifacts/screens
           if-no-files-found: ignore
+      - name: Ekran görüntülerini ci-ekran dalına koy (telefondan/Claude'dan bakmak için)
+        if: always() && hashFiles('artifacts/screens/*') != ''
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          rm -rf /tmp/ekran && mkdir -p /tmp/ekran
+          cp -r artifacts/screens/. /tmp/ekran/
+          cd /tmp/ekran
+          git init -q
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout -q -b ci-ekran
+          git add -A
+          git commit -q -m "Ekran görüntüleri ${GITHUB_SHA} (${GITHUB_REF_NAME})"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-ekran
 
   android-build:
     name: Android APK
