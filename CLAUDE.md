@@ -18,6 +18,9 @@ Mehmet Ali'nin Unity mobil taksi oyunu (Android). Durum: `docs/DURUM.md`, araşt
   `Resources/Taksi/humans.bytes` (TKH1: 22 kemik, gövde/kıyafet ağları, 30 fps klipler) + `Textures/people_atlas_{erkek,kadin}.png`
   (doğrusal ayrıntı*0.5, sRGB kodlu). Çalışma anında `HumanLibrary` / `Person` (klip oynatıcı) / `PersonFactory`.
   Bake: `python3 -I Tools/baker/bake.py --kenney <Starter-Kit-City-Builder/models>`.
+- Araç içi ölçüler `Tools/baker/cabin.py`'de (insan ölçeği, kalça-taban yüksekliği, direksiyon mesafesi): oturma klipleri
+  bir kez pişer, tüm araçların koltuk/tavan/direksiyonu bu sayılara göre kurulur. Değiştirirsen bake + duman testindeki
+  kabin ölçümü (`[Duman] Yolcu saç üstü...`, `Şoför bilek-simit...`) yeşil kalmalı.
 - Malzemeler `MaterialLibrary` (shader'lar `Resources/Taksi/Shaders`, `Shader.Find` kullanma).
   `Taksi/Lit` köşe kanalları: COLOR (albedo + pürüzsüzlük), UV2 (boya, metal, ışık, gece ışığı), UV3 (ışık rengi + grup).
 - Unity 6 API: `linearVelocity`, `linearDamping`, `PhysicsMaterial`, `FindAnyObjectByType`.
