@@ -51,9 +51,9 @@ namespace Taksi.UI
             UIKit.Label(dl, "HASAR", 22, Pal.TextDim, TextAnchor.MiddleLeft, FontStyle.Bold);
 
             // şoför: seviye, tecrübe, yorgunluk (para panelinin altında)
-            var cr = UIKit.Rect("Şoför", root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(140f, -204f), new Vector2(430f, 40f));
-            UIKit.Panel(cr, Pal.Panel, null, false);
-            var crt = UIKit.Rect("ŞoförYazı", cr, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, 0f));
+            var careerRt = UIKit.Rect("Şoför", root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(140f, -204f), new Vector2(430f, 40f));
+            UIKit.Panel(careerRt, Pal.Panel, null, false);
+            var crt = UIKit.Rect("ŞoförYazı", careerRt, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, 0f));
             h.Career = UIKit.Label(crt, "", 22, Pal.Text, TextAnchor.MiddleLeft);
 
             // yolcu sohbeti: 3 cevap düğmesi (konuşma balonunun altında)
